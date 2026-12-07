@@ -83,6 +83,7 @@ Two approaches are compared on **the same data split**:
 │   ├── metrics.py         # metrics and threshold tuning (shared by both models)
 │   ├── tfidf_model.py     # TF-IDF model training
 │   ├── bert_model.py      # BERT training and prediction
+│   ├── ensemble.py        # weighted average of both models (weight tuned on validation)
 │   └── predict.py         # command-line prediction (TF-IDF)
 ├── tests/test_pipeline.py # automated tests (pytest)
 ├── results/               # JSON / CSV metrics, comparison chart

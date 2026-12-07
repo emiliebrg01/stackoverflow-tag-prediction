@@ -69,3 +69,13 @@ def test_tfidf_pipeline_learns_simple_examples():
     y = np.array([[1, 0], [1, 0], [0, 1], [0, 1]] * 5)
     model = build_pipeline(C=10).fit(titles, y)
     assert model.predict_proba(["sort a python list"])[0].argmax() == 0
+
+
+def test_ensemble_picks_the_better_model_weight():
+    from src.ensemble import combine, tune_ensemble
+    y = np.array([[1, 0], [0, 1], [1, 0], [0, 1]])
+    good = np.array([[0.9, 0.1], [0.1, 0.9], [0.8, 0.2], [0.2, 0.8]])
+    noise = np.array([[0.1, 0.9], [0.9, 0.1], [0.2, 0.8], [0.8, 0.2]])
+    w, t = tune_ensemble(y, good, noise)
+    assert w > 0.5
+    assert combine(good, noise, 1.0).tolist() == good.tolist()

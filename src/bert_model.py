@@ -135,7 +135,8 @@ def train_bert(train_df, val_df, test_df, mlb, cfg: BertConfig = BertConfig(), s
     train_time = time.perf_counter() - start
 
     model.load_state_dict(best_state)
-    threshold = best_threshold(y_val, predict_scores(model, val_dl, device))
+    val_scores = predict_scores(model, val_dl, device)
+    threshold = best_threshold(y_val, val_scores)
     t0 = time.perf_counter()
     test_scores = predict_scores(model, test_dl, device)
     infer_ms = (time.perf_counter() - t0) / len(test_df) * 1000
@@ -152,7 +153,8 @@ def train_bert(train_df, val_df, test_df, mlb, cfg: BertConfig = BertConfig(), s
         (save_dir / "tagger_config.json").write_text(json.dumps({"threshold": threshold, **asdict(cfg)}, indent=2))
 
     return {"metrics": metrics, "history": history, "model": model, "tokenizer": tokenizer,
-            "threshold": threshold, "test_scores": test_scores, "y_test": y_test}
+            "threshold": threshold, "val_scores": val_scores, "test_scores": test_scores,
+            "y_val": y_val, "y_test": y_test}
 
 
 class BertTagger:
