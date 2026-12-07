@@ -1,4 +1,4 @@
-,TF-IDF + LogReg,BERT fine-tuné
+,TF-IDF + LogReg,BERT fine-tuned
 f1_micro,0.5611,0.5616
 f1_macro,0.5123,0.494
 precision_micro,0.6156,0.6053

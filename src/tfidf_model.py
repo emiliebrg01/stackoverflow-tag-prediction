@@ -1,6 +1,6 @@
-"""Modèle 1 — approche Data Science classique : TF-IDF + régression logistique.
+"""Model 1 — classic Data Science approach: TF-IDF + logistic regression.
 
-Lancer l'entraînement :  python -m src.tfidf_model
+Train:  python -m src.tfidf_model
 """
 from __future__ import annotations
 
@@ -20,16 +20,16 @@ from src.preprocessing import clean_title, prepare_dataset
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = ROOT / "models" / "tfidf_model.joblib"
 RESULTS_PATH = ROOT / "results" / "tfidf_metrics.json"
-C_GRID = [0.3, 1, 3, 10]  # testé aussi : LinearSVC et LR sans class_weight -> moins bons
+C_GRID = [0.3, 1, 3, 10]  # also tried: LinearSVC and LR without class_weight -> worse
 
 
 def build_pipeline(C: float = 10.0) -> Pipeline:
-    """Texte -> vecteur TF-IDF (mots + morceaux de caractères) -> un classifieur par tag."""
+    """Text -> TF-IDF vector (words + character n-grams) -> one classifier per tag."""
     features = FeatureUnion([
-        # mots seuls et paires de mots ; le token_pattern garde "c#", "c++", ".net"
+        # single words and word pairs; the token_pattern keeps "c#", "c++", ".net"
         ("words", TfidfVectorizer(preprocessor=clean_title, token_pattern=r"[^\s]+",
                                   ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
-        # morceaux de 2 à 5 caractères : robuste aux variantes (jquery / jquery-ui)
+        # 2- to 5-character chunks: robust to variants (jquery / jquery-ui)
         ("chars", TfidfVectorizer(preprocessor=clean_title, analyzer="char_wb",
                                   ngram_range=(2, 5), min_df=2, sublinear_tf=True)),
     ])
@@ -43,7 +43,7 @@ def train(verbose: bool = True) -> dict:
     train_df, val_df, test_df, mlb = prepare_dataset()
     y_train, y_val, y_test = (mlb.transform(d["tags"]) for d in (train_df, val_df, test_df))
 
-    # 1) Recherche du meilleur C (force de régularisation) sur la validation
+    # 1) Find the best C (regularization strength) on the validation set
     best = None
     for C in C_GRID:
         model = build_pipeline(C).fit(train_df["title"], y_train)
@@ -51,17 +51,17 @@ def train(verbose: bool = True) -> dict:
         t = best_threshold(y_val, scores)
         f1 = evaluate(y_val, scores, t)["f1_micro"]
         if verbose:
-            print(f"C={C:>5}  seuil={t:.2f}  F1 micro (val)={f1:.4f}")
+            print(f"C={C:>5}  threshold={t:.2f}  F1 micro (val)={f1:.4f}")
         if best is None or f1 > best[0]:
             best = (f1, C, t, model)
     _, C, threshold, _ = best
 
-    # 2) Modèle final, entraîné sur train et chronométré
+    # 2) Final model, trained on train and timed
     start = time.perf_counter()
     model = build_pipeline(C).fit(train_df["title"], y_train)
     train_time = time.perf_counter() - start
 
-    # 3) Note finale sur le test (jamais vu)
+    # 3) Final score on the test set (never seen)
     start = time.perf_counter()
     test_scores = model.predict_proba(test_df["title"])
     infer_ms = (time.perf_counter() - start) / len(test_df) * 1000
@@ -76,7 +76,7 @@ def train(verbose: bool = True) -> dict:
     metrics["model_size_mb"] = round(MODEL_PATH.stat().st_size / 1e6, 1)
     RESULTS_PATH.write_text(json.dumps(metrics, indent=2))
     if verbose:
-        print("\nRésultats sur le test :", json.dumps(metrics, indent=2))
+        print("\nTest results:", json.dumps(metrics, indent=2))
     return metrics
 
 

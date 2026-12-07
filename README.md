@@ -1,115 +1,102 @@
-# Prédiction de tags Stack Overflow — TF-IDF vs BERT
+# Stack Overflow tag prediction — TF-IDF vs BERT
 
-Projet du cours **From PoC to Prod** (EPF 5A).
+**From PoC to Prod** course project (EPF, 5th year).
 
-À partir du **titre** d'une question Stack Overflow, on prédit automatiquement ses **tags** (`python`, `c#`, `sql`…). Une question peut avoir plusieurs tags : c'est de la **classification multi-label**.
+Given the **title** of a Stack Overflow question, we automatically predict its **tags** (`python`, `c#`, `sql`…). A question can have several tags: this is **multi-label classification**.
 
-Deux approches sont comparées sur **le même découpage des données** :
+Two approaches are compared on **the same data split**:
 
-1. **Data Science classique** : TF-IDF (mots + n-grammes de caractères) + régression logistique *One-vs-Rest*.
-2. **Deep Learning** : fine-tuning de **BERT** (`bert-base-uncased`).
+1. **Classic Data Science**: TF-IDF (words + character n-grams) + *One-vs-Rest* logistic regression.
+2. **Deep Learning**: fine-tuning **BERT** (`bert-base-uncased`).
 
-## Données
+## Data
 
-`data/stackoverflow_posts.csv` contient une ligne par couple (question, tag).
+`data/stackoverflow_posts.csv` has one row per (question, tag) pair.
 
 | | |
 |---|---|
-| Questions | 4 609 |
-| Tags différents | 681 |
-| Tags par question | 2,2 en moyenne (1 à 5) |
-| Longueur des titres | ~8 mots |
+| Questions | 4,609 |
+| Distinct tags | 681 |
+| Tags per question | 2.2 on average (1 to 5) |
+| Title length | ~8 words |
 
-**Préparation** (`src/preprocessing.py`) :
+**Preparation** (`src/preprocessing.py`):
 
-- regroupement par question ;
-- conservation des tags vus **au moins 20 fois**, soit 86 tags couvrant 89 % des questions ;
-- découpage **stratifié multi-label** en 70 / 15 / 15 (train / validation / test), avec `seed=42`.
+- grouping by question;
+- keeping tags seen **at least 20 times**: 86 tags covering 89% of questions;
+- **multi-label stratified** 70 / 15 / 15 split (train / validation / test), with `seed=42`.
 
-## Résultats (jeu de test, 611 questions)
+## Results (test set, 611 questions)
 
-| Métrique | TF-IDF + LogReg | BERT fine-tuné |
+| Metric | TF-IDF + LogReg | Fine-tuned BERT |
 |---|---|---|
-| **F1 micro** | **0.561** | **0.562** |
-| F1 macro | **0.512** | 0.494 |
-| Précision (micro) | **0.616** | 0.605 |
-| Rappel (micro) | 0.516 | **0.524** |
-| Précision@1 | 0.655 | **0.676** |
-| Temps d'entraînement | **8 s (CPU)** | 334 s (GPU T4) |
-| Temps de prédiction | **0.2 ms / question (CPU)** | 0.9 ms / question (GPU) |
-| Taille du modèle | **13.5 Mo** | 438 Mo |
+| **Micro F1** | **0.561** | **0.562** |
+| Macro F1 | **0.512** | 0.494 |
+| Precision (micro) | **0.616** | 0.605 |
+| Recall (micro) | 0.516 | **0.524** |
+| Precision@1 | 0.655 | **0.676** |
+| Training time | **8 s (CPU)** | 334 s (T4 GPU) |
+| Prediction time | **0.2 ms / question (CPU)** | 0.9 ms / question (GPU) |
+| Model size | **13.5 MB** | 438 MB |
 
-![Comparaison des deux modèles](results/comparison.png)
+![Comparison of the two models](results/comparison.png)
 
 ### Conclusion
 
-- **Qualité équivalente.** Les deux modèles ont le même F1 micro (0.56).
-  - BERT est légèrement meilleur sur le premier tag proposé (précision@1).
-  - TF-IDF est légèrement meilleur sur les tags rares (F1 macro).
-- **Coût très différent.** Par rapport à TF-IDF, BERT est environ 40× plus long à entraîner et 32× plus lourd. Il lui faut aussi un GPU.
-- **Pourquoi BERT ne fait pas mieux.**
-  - Les titres sont très courts (~8 mots) et le tag y est souvent écrit en toutes lettres : la détection de mots-clés suffit.
-  - Les données sont peu nombreuses (2 866 titres d'entraînement).
-  - Le tokenizer de BERT découpe mal le vocabulaire technique (`c#` devient `c` + `#`).
-- **Recommandation pour la production : le modèle TF-IDF.** Il est léger, rapide, fonctionne sans GPU et reste interprétable.
-- **Quand BERT pourrait valoir la peine.** Avec plus de contexte : le corps des questions, plus de données, ou un modèle pré-entraîné sur du code (CodeBERT).
+- **Same quality** (micro F1 of 0.56 for both). BERT is slightly better on the top predicted tag, TF-IDF on rare tags.
+- **Very different cost**: BERT takes ~40× longer to train, is ~32× larger and needs a GPU.
+- **Why BERT doesn't do better**:
+  - titles are short (~8 words) and often contain the tag itself, so keywords are enough;
+  - there is little data (2,866 titles);
+  - the tokenizer splits technical vocabulary poorly (`c#` → `c` + `#`).
+- **Production recommendation: TF-IDF** (lightweight, fast, no GPU, interpretable).
+- **When BERT could pay off**: with more context (question bodies, more data, a model pre-trained on code such as CodeBERT).
 
-**Itération sur BERT.** Un premier entraînement donnait F1 micro = 0.48 et F1 macro = 0.23. Le diagnostic a montré trois problèmes : le modèle restait bloqué à prédire « aucun tag », il était sous-entraîné, et il ignorait les tags rares. Les corrections ont fait passer les scores à 0.56 et 0.49 :
+**BERT iteration.** The first run gave micro F1 = 0.48 and macro F1 = 0.23: the model was stuck on "no tag", undertrained and ignored rare tags. After adding `pos_weight`, a higher learning rate, more epochs and a smaller batch, it reaches 0.56 and 0.49. Details in notebook 02.
 
-- ajout de `pos_weight` ;
-- learning rate plus élevé ;
-- plus d'epochs ;
-- batch plus petit.
+### Optimizations
 
-Le détail est dans le notebook 02.
+- **Both models**: decision threshold tuned on validation (instead of 0.5), at least one tag predicted per question.
+- **TF-IDF**:
+  - word (1–2) and character (2–5) n-grams;
+  - cleaning that preserves `c#`, `c++` and `.net`;
+  - `class_weight="balanced"`;
+  - `C` chosen on validation.
+  - Discarded variants: linear SVM, and logistic regression without rebalancing.
+- **BERT**:
+  - `pos_weight`;
+  - separate learning rates (5e-5 for the body, 1e-3 for the output layer);
+  - warmup then linear decay;
+  - fp16 and gradient clipping;
+  - early stopping;
+  - `max_length=48`.
 
-Les résultats détaillés sont dans [results/](results/) et l'analyse dans les notebooks.
-
-### Optimisations mises en place
-
-- **Seuil de décision** optimisé sur la validation, au lieu de 0,5. Au moins un tag est toujours prédit.
-- **TF-IDF** :
-  - combinaison mots (1–2 grammes) et caractères (2–5 grammes) ;
-  - nettoyage qui préserve `c#`, `c++`, `.net` ;
-  - `class_weight="balanced"` ;
-  - choix de `C` sur la validation.
-  - Variantes testées et écartées : SVM linéaire, régression logistique sans rééquilibrage.
-- **BERT** :
-  - `pos_weight` dans la perte pour rééquilibrer les tags rares ;
-  - deux learning rates (5e-5 pour BERT, 1e-3 pour la couche de sortie) ;
-  - batch de 16, jusqu'à 25 epochs ;
-  - warmup puis décroissance linéaire ;
-  - précision mixte fp16 ;
-  - gradient clipping ;
-  - early stopping sur le F1 de validation ;
-  - `max_length=48`, adapté aux titres courts.
-
-## Structure du projet
+## Project structure
 
 ```
 ├── data/stackoverflow_posts.csv
 ├── notebooks/
-│   ├── 01_exploration_tfidf.ipynb   # exploration + modèle TF-IDF (exécutable en local)
-│   └── 02_bert_finetuning.ipynb     # fine-tuning BERT + comparaison (Google Colab, GPU)
+│   ├── 01_exploration_tfidf.ipynb   # exploration + TF-IDF model (runs locally)
+│   └── 02_bert_finetuning.ipynb     # BERT fine-tuning + comparison (Google Colab, GPU)
 ├── src/
-│   ├── preprocessing.py   # chargement, filtrage des tags, découpage stratifié
-│   ├── metrics.py         # métriques et optimisation du seuil (communs aux 2 modèles)
-│   ├── tfidf_model.py     # entraînement du modèle TF-IDF
-│   ├── bert_model.py      # entraînement et prédiction BERT
-│   └── predict.py         # prédiction en ligne de commande (TF-IDF)
-├── tests/test_pipeline.py # tests automatiques (pytest)
-├── results/               # métriques au format JSON / CSV, graphique de comparaison
+│   ├── preprocessing.py   # loading, tag filtering, stratified split
+│   ├── metrics.py         # metrics and threshold tuning (shared by both models)
+│   ├── tfidf_model.py     # TF-IDF model training
+│   ├── bert_model.py      # BERT training and prediction
+│   └── predict.py         # command-line prediction (TF-IDF)
+├── tests/test_pipeline.py # automated tests (pytest)
+├── results/               # JSON / CSV metrics, comparison chart
 └── requirements.txt
 ```
 
-## Utilisation
+## Usage
 
 ```bash
 pip install -r requirements.txt
 
-python -m src.tfidf_model                                 # entraîne le modèle TF-IDF
+python -m src.tfidf_model                                 # train the TF-IDF model
 python -m src.predict "How to center a div with CSS?"     # -> [('css', 0.993), ('html', 0.909), ...]
-python -m pytest                                          # lance les tests
+python -m pytest                                          # run the tests
 ```
 
-**BERT** : ouvrir `notebooks/02_bert_finetuning.ipynb` dans Google Colab, activer le GPU (*Exécution → Modifier le type d'exécution → T4 GPU*), renseigner l'URL du repo dans la 1ʳᵉ cellule, puis *Tout exécuter*.
+**BERT**: open `notebooks/02_bert_finetuning.ipynb` in Google Colab, enable the GPU (*Runtime → Change runtime type → T4 GPU*), then *Run all*.

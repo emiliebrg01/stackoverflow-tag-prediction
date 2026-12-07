@@ -1,4 +1,4 @@
-# Modèles entraînés (re-générables, trop lourds pour Git)
+# Trained models (reproducible, too large for Git)
 models/
 
 # Python

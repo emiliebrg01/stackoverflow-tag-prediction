@@ -1,10 +1,10 @@
-"""Préparation des données, partagée par les deux modèles (TF-IDF et BERT).
+"""Data preparation, shared by both models (TF-IDF and BERT).
 
-Étapes :
-1. charger le CSV (une ligne = un couple question/tag) ;
-2. regrouper par question -> un titre + une liste de tags ;
-3. ne garder que les tags assez fréquents pour être appris ;
-4. découper en train / validation / test de façon stratifiée (multi-label).
+Steps:
+1. load the CSV (one row = one question/tag pair);
+2. group by question -> one title + a list of tags;
+3. keep only tags frequent enough to be learned;
+4. split into train / validation / test with multi-label stratification.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ SEED = 42
 
 
 def load_posts(path: str | Path = DATA_PATH) -> pd.DataFrame:
-    """Charge le CSV et renvoie une ligne par question : post_id, title, tags (liste)."""
+    """Load the CSV and return one row per question: post_id, title, tags (list)."""
     raw = pd.read_csv(path)
     raw = raw.dropna(subset=["title", "tag_name"]).sort_values(["post_id", "tag_position"])
     posts = (
@@ -34,9 +34,9 @@ def load_posts(path: str | Path = DATA_PATH) -> pd.DataFrame:
 
 
 def filter_frequent_tags(posts: pd.DataFrame, min_count: int = MIN_TAG_COUNT) -> tuple[pd.DataFrame, list[str]]:
-    """Garde uniquement les tags vus au moins `min_count` fois.
+    """Keep only tags seen at least `min_count` times.
 
-    Les questions qui n'ont plus aucun tag après filtrage sont retirées.
+    Questions left without any tag after filtering are removed.
     """
     counts = posts["tags"].explode().value_counts()
     kept = sorted(counts[counts >= min_count].index)
@@ -48,18 +48,18 @@ def filter_frequent_tags(posts: pd.DataFrame, min_count: int = MIN_TAG_COUNT) ->
 
 
 def clean_title(text: str) -> str:
-    """Nettoyage léger pour TF-IDF : minuscules, on garde les caractères utiles
-    aux noms techniques (c#, c++, .net, asp.net-mvc) et on retire le reste."""
+    """Light cleaning for TF-IDF: lowercase, keep the characters used in
+    technical names (c#, c++, .net, asp.net-mvc) and drop the rest."""
     text = text.lower()
     text = re.sub(r"[^a-z0-9#+.\-\s]", " ", text)
-    text = re.sub(r"[.\-](?![a-z0-9#+])|(?<![a-z0-9])-", " ", text)  # ponctuation isolée (garde ".net")
+    text = re.sub(r"[.\-](?![a-z0-9#+])|(?<![a-z0-9])-", " ", text)  # isolated punctuation (keeps ".net")
     return re.sub(r"\s+", " ", text).strip()
 
 
 def split_train_val_test(
     posts: pd.DataFrame, labels: np.ndarray, val_size: float = 0.15, test_size: float = 0.15, seed: int = SEED
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Découpage 70 / 15 / 15 qui respecte la répartition des tags dans chaque partie."""
+    """70 / 15 / 15 split that preserves the tag distribution in each part."""
     first = MultilabelStratifiedShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
     trainval_idx, test_idx = next(first.split(posts, labels))
 
@@ -76,10 +76,10 @@ def split_train_val_test(
 
 
 def prepare_dataset(path: str | Path = DATA_PATH, min_count: int = MIN_TAG_COUNT, seed: int = SEED):
-    """Pipeline complet : renvoie (train, val, test, mlb).
+    """Full pipeline: returns (train, val, test, mlb).
 
-    `mlb` transforme une liste de tags en vecteur 0/1 (une colonne par tag).
-    Les deux modèles appellent cette fonction : ils voient exactement le même découpage.
+    `mlb` turns a list of tags into a 0/1 vector (one column per tag).
+    Both models call this function, so they see exactly the same split.
     """
     posts = load_posts(path)
     posts, kept = filter_frequent_tags(posts, min_count)

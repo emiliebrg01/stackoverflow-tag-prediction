@@ -6,6 +6,6 @@ joblib
 matplotlib
 pytest
 jupyter
-# Pour BERT (inutile pour le modèle TF-IDF ; déjà installés sur Google Colab)
+# For BERT (not needed for the TF-IDF model; preinstalled on Google Colab)
 torch
 transformers>=4.40

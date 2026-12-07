@@ -1,6 +1,6 @@
-"""Modèle 2 — fine-tuning de BERT pour la prédiction multi-label de tags.
+"""Model 2 — BERT fine-tuning for multi-label tag prediction.
 
-Prévu pour tourner sur GPU (Google Colab). Voir notebooks/02_bert_finetuning.ipynb.
+Meant to run on a GPU (Google Colab). See notebooks/02_bert_finetuning.ipynb.
 """
 from __future__ import annotations
 
@@ -23,14 +23,14 @@ ROOT = Path(__file__).resolve().parents[1]
 @dataclass
 class BertConfig:
     model_name: str = "bert-base-uncased"
-    max_length: int = 48        # les titres font ~15 tokens : 48 suffit largement
-    batch_size: int = 16        # petits lots = plus de mises à jour par epoch (petit dataset)
-    lr_bert: float = 5e-5       # petit pas pour ne pas "casser" ce que BERT sait déjà
-    lr_head: float = 1e-3       # pas plus grand pour la couche de sortie, partie de zéro
+    max_length: int = 48        # titles are ~14 tokens on average: 48 is plenty
+    batch_size: int = 16        # small batches = more updates per epoch (small dataset)
+    lr_bert: float = 5e-5       # small steps so we don't "break" what BERT already knows
+    lr_head: float = 1e-3       # larger steps for the output layer, which starts from scratch
     weight_decay: float = 0.01
     epochs: int = 25
-    patience: int = 4           # arrêt si pas d'amélioration pendant 4 epochs
-    pos_weight: bool = True     # rééquilibrage des tags rares (équivalent de class_weight pour TF-IDF)
+    patience: int = 4           # stop after 4 epochs without improvement
+    pos_weight: bool = True     # rebalance rare tags (equivalent of class_weight for TF-IDF)
     warmup_ratio: float = 0.1
     seed: int = 42
 
@@ -47,11 +47,11 @@ def make_loader(tokenizer, titles, labels, cfg: BertConfig, shuffle: bool) -> Da
 
 
 def compute_pos_weight(y_train: np.ndarray, max_weight: float = 30.0) -> torch.Tensor:
-    """Poids des exemples positifs pour chaque tag : sqrt(négatifs / positifs).
+    """Weight of positive examples for each tag: sqrt(negatives / positives).
 
-    Sans ce poids, avec 86 tags et ~1,6 bon tag par question, le modèle trouve plus simple
-    de répondre "non" partout (il reste bloqué plusieurs epochs). La racine carrée adoucit
-    le rééquilibrage, et le seuil optimisé sur la validation corrige le reste.
+    Without it, with 86 tags and ~1.6 correct tags per question, the easiest solution for
+    the model is to answer "no" everywhere (it stays stuck for several epochs). The square
+    root softens the rebalancing; the threshold tuned on validation handles the rest.
     """
     pos = y_train.sum(axis=0).clip(min=1)
     neg = len(y_train) - pos
@@ -60,7 +60,7 @@ def compute_pos_weight(y_train: np.ndarray, max_weight: float = 30.0) -> torch.T
 
 @torch.no_grad()
 def predict_scores(model, loader, device) -> np.ndarray:
-    """Probabilités (0-1) pour chaque tag."""
+    """Probabilities (0-1) for each tag."""
     model.eval()
     out = []
     for ids, mask, _ in loader:
@@ -87,7 +87,7 @@ def train_bert(train_df, val_df, test_df, mlb, cfg: BertConfig = BertConfig(), s
     val_dl = make_loader(tokenizer, val_df["title"], y_val, cfg, shuffle=False)
     test_dl = make_loader(tokenizer, test_df["title"], y_test, cfg, shuffle=False)
 
-    # Deux vitesses d'apprentissage : corps de BERT (prudent) / tête de classification (rapide)
+    # Two learning rates: BERT body (careful) / classification head (fast)
     head = [p for n, p in model.named_parameters() if n.startswith("classifier")]
     body = [p for n, p in model.named_parameters() if not n.startswith("classifier")]
     optimizer = torch.optim.AdamW([
@@ -122,7 +122,7 @@ def train_bert(train_df, val_df, test_df, mlb, cfg: BertConfig = BertConfig(), s
         val_f1 = evaluate(y_val, val_scores, t)["f1_micro"]
         history.append({"epoch": epoch, "train_loss": round(running / len(train_dl), 4), "val_f1_micro": val_f1})
         if verbose:
-            print(f"Epoch {epoch:2d} | loss train={history[-1]['train_loss']:.4f} | F1 micro val={val_f1:.4f} (seuil {t:.2f})")
+            print(f"Epoch {epoch:2d} | train loss={history[-1]['train_loss']:.4f} | val F1 micro={val_f1:.4f} (threshold {t:.2f})")
 
         if val_f1 > best_f1:
             best_f1, best_state, bad_epochs = val_f1, copy.deepcopy(model.state_dict()), 0
@@ -130,7 +130,7 @@ def train_bert(train_df, val_df, test_df, mlb, cfg: BertConfig = BertConfig(), s
             bad_epochs += 1
             if bad_epochs >= cfg.patience:
                 if verbose:
-                    print("Arrêt anticipé (early stopping).")
+                    print("Early stopping.")
                 break
     train_time = time.perf_counter() - start
 
@@ -156,7 +156,7 @@ def train_bert(train_df, val_df, test_df, mlb, cfg: BertConfig = BertConfig(), s
 
 
 class BertTagger:
-    """Prédiction à partir d'un modèle sauvegardé (save_dir de train_bert)."""
+    """Prediction from a saved model (save_dir of train_bert)."""
 
     def __init__(self, model_dir):
         model_dir = Path(model_dir)
