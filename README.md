@@ -30,14 +30,38 @@ Deux approches sont comparées sur **le même découpage des données** :
 
 | Métrique | TF-IDF + LogReg | BERT fine-tuné |
 |---|---|---|
-| **F1 micro** | **0.561** | _à compléter_ |
-| F1 macro | 0.512 | _à compléter_ |
-| Précision (micro) | 0.616 | _à compléter_ |
-| Rappel (micro) | 0.516 | _à compléter_ |
-| Précision@1 | 0.655 | _à compléter_ |
-| Temps d'entraînement | ~8 s (CPU) | _à compléter_ (GPU T4) |
-| Temps de prédiction | ~0.2 ms / question | _à compléter_ |
-| Taille du modèle | 13.5 Mo | ~440 Mo |
+| **F1 micro** | **0.561** | **0.562** |
+| F1 macro | **0.512** | 0.494 |
+| Précision (micro) | **0.616** | 0.605 |
+| Rappel (micro) | 0.516 | **0.524** |
+| Précision@1 | 0.655 | **0.676** |
+| Temps d'entraînement | **8 s (CPU)** | 334 s (GPU T4) |
+| Temps de prédiction | **0.2 ms / question (CPU)** | 0.9 ms / question (GPU) |
+| Taille du modèle | **13.5 Mo** | 438 Mo |
+
+![Comparaison des deux modèles](results/comparison.png)
+
+### Conclusion
+
+- **Qualité équivalente.** Les deux modèles ont le même F1 micro (0.56).
+  - BERT est légèrement meilleur sur le premier tag proposé (précision@1).
+  - TF-IDF est légèrement meilleur sur les tags rares (F1 macro).
+- **Coût très différent.** Par rapport à TF-IDF, BERT est environ 40× plus long à entraîner et 32× plus lourd. Il lui faut aussi un GPU.
+- **Pourquoi BERT ne fait pas mieux.**
+  - Les titres sont très courts (~8 mots) et le tag y est souvent écrit en toutes lettres : la détection de mots-clés suffit.
+  - Les données sont peu nombreuses (2 866 titres d'entraînement).
+  - Le tokenizer de BERT découpe mal le vocabulaire technique (`c#` devient `c` + `#`).
+- **Recommandation pour la production : le modèle TF-IDF.** Il est léger, rapide, fonctionne sans GPU et reste interprétable.
+- **Quand BERT pourrait valoir la peine.** Avec plus de contexte : le corps des questions, plus de données, ou un modèle pré-entraîné sur du code (CodeBERT).
+
+**Itération sur BERT.** Un premier entraînement donnait F1 micro = 0.48 et F1 macro = 0.23. Le diagnostic a montré trois problèmes : le modèle restait bloqué à prédire « aucun tag », il était sous-entraîné, et il ignorait les tags rares. Les corrections ont fait passer les scores à 0.56 et 0.49 :
+
+- ajout de `pos_weight` ;
+- learning rate plus élevé ;
+- plus d'epochs ;
+- batch plus petit.
+
+Le détail est dans le notebook 02.
 
 Les résultats détaillés sont dans [results/](results/) et l'analyse dans les notebooks.
 
@@ -51,7 +75,9 @@ Les résultats détaillés sont dans [results/](results/) et l'analyse dans les 
   - choix de `C` sur la validation.
   - Variantes testées et écartées : SVM linéaire, régression logistique sans rééquilibrage.
 - **BERT** :
-  - deux learning rates (3e-5 pour BERT, 1e-3 pour la couche de sortie) ;
+  - `pos_weight` dans la perte pour rééquilibrer les tags rares ;
+  - deux learning rates (5e-5 pour BERT, 1e-3 pour la couche de sortie) ;
+  - batch de 16, jusqu'à 25 epochs ;
   - warmup puis décroissance linéaire ;
   - précision mixte fp16 ;
   - gradient clipping ;

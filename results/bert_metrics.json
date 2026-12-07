@@ -1,0 +1,16 @@
+{
+  "f1_micro": 0.5616,
+  "f1_macro": 0.494,
+  "precision_micro": 0.6053,
+  "recall_micro": 0.5238,
+  "precision_at_1": 0.6759,
+  "hamming_loss": 0.015,
+  "threshold": 0.69,
+  "model_name": "bert-base-uncased",
+  "n_tags": 86,
+  "epochs_run": 19,
+  "train_time_s": 334.1,
+  "inference_ms_per_question": 0.888,
+  "device": "cuda",
+  "model_size_mb": 438.2
+}

@@ -1,0 +1,10 @@
+,TF-IDF + LogReg,BERT fine-tuné
+f1_micro,0.5611,0.5616
+f1_macro,0.5123,0.494
+precision_micro,0.6156,0.6053
+recall_micro,0.5155,0.5238
+precision_at_1,0.6547,0.6759
+hamming_loss,0.0148,0.015
+train_time_s,8.3,334.1
+inference_ms_per_question,0.215,0.888
+model_size_mb,13.5,438.2
