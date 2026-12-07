@@ -1,0 +1,13 @@
+{
+  "f1_micro": 0.5833,
+  "f1_macro": 0.5205,
+  "precision_micro": 0.5946,
+  "recall_micro": 0.5725,
+  "precision_at_1": 0.6989,
+  "hamming_loss": 0.015,
+  "threshold": 0.49,
+  "train_time_s": 349.2,
+  "inference_ms_per_question": 1.141,
+  "model_size_mb": 451.7,
+  "bert_weight": 0.4
+}

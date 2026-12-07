@@ -8,7 +8,7 @@
   "threshold": 0.68,
   "best_C": 1,
   "n_tags": 86,
-  "train_time_s": 8.3,
-  "inference_ms_per_question": 0.215,
+  "train_time_s": 9.0,
+  "inference_ms_per_question": 0.259,
   "model_size_mb": 13.5
 }

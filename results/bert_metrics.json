@@ -9,8 +9,8 @@
   "model_name": "bert-base-uncased",
   "n_tags": 86,
   "epochs_run": 19,
-  "train_time_s": 334.1,
-  "inference_ms_per_question": 0.888,
+  "train_time_s": 340.2,
+  "inference_ms_per_question": 0.882,
   "device": "cuda",
   "model_size_mb": 438.2
 }
