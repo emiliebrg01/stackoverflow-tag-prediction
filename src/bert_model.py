@@ -24,12 +24,13 @@ ROOT = Path(__file__).resolve().parents[1]
 class BertConfig:
     model_name: str = "bert-base-uncased"
     max_length: int = 48        # les titres font ~15 tokens : 48 suffit largement
-    batch_size: int = 32
-    lr_bert: float = 3e-5       # petit pas pour ne pas "casser" ce que BERT sait déjà
+    batch_size: int = 16        # petits lots = plus de mises à jour par epoch (petit dataset)
+    lr_bert: float = 5e-5       # petit pas pour ne pas "casser" ce que BERT sait déjà
     lr_head: float = 1e-3       # pas plus grand pour la couche de sortie, partie de zéro
     weight_decay: float = 0.01
-    epochs: int = 15
-    patience: int = 3           # arrêt si pas d'amélioration pendant 3 epochs
+    epochs: int = 25
+    patience: int = 4           # arrêt si pas d'amélioration pendant 4 epochs
+    pos_weight: bool = True     # rééquilibrage des tags rares (équivalent de class_weight pour TF-IDF)
     warmup_ratio: float = 0.1
     seed: int = 42
 
@@ -43,6 +44,18 @@ def make_loader(tokenizer, titles, labels, cfg: BertConfig, shuffle: bool) -> Da
                     max_length=cfg.max_length, return_tensors="pt")
     ds = TensorDataset(enc["input_ids"], enc["attention_mask"], torch.tensor(labels, dtype=torch.float32))
     return DataLoader(ds, batch_size=cfg.batch_size, shuffle=shuffle)
+
+
+def compute_pos_weight(y_train: np.ndarray, max_weight: float = 30.0) -> torch.Tensor:
+    """Poids des exemples positifs pour chaque tag : sqrt(négatifs / positifs).
+
+    Sans ce poids, avec 86 tags et ~1,6 bon tag par question, le modèle trouve plus simple
+    de répondre "non" partout (il reste bloqué plusieurs epochs). La racine carrée adoucit
+    le rééquilibrage, et le seuil optimisé sur la validation corrige le reste.
+    """
+    pos = y_train.sum(axis=0).clip(min=1)
+    neg = len(y_train) - pos
+    return torch.tensor(np.sqrt(neg / pos).clip(1.0, max_weight), dtype=torch.float32)
 
 
 @torch.no_grad()
@@ -84,7 +97,7 @@ def train_bert(train_df, val_df, test_df, mlb, cfg: BertConfig = BertConfig(), s
     total_steps = len(train_dl) * cfg.epochs
     scheduler = get_linear_schedule_with_warmup(optimizer, int(cfg.warmup_ratio * total_steps), total_steps)
     scaler = torch.amp.GradScaler(enabled=device.type == "cuda")
-    loss_fn = torch.nn.BCEWithLogitsLoss()
+    loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=compute_pos_weight(y_train).to(device) if cfg.pos_weight else None)
 
     history, best_f1, best_state, bad_epochs = [], -1.0, None, 0
     start = time.perf_counter()
