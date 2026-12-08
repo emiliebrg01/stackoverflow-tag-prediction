@@ -3,6 +3,7 @@ pandas
 scikit-learn>=1.4
 iterative-stratification
 joblib
+huggingface_hub>=0.23
 matplotlib
 pytest
 jupyter
