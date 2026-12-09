@@ -76,6 +76,18 @@ A third model, an **ensemble** of both, gives the best score.
   - early stopping;
   - `max_length=48`.
 
+## Model versioning
+
+Trained models are published on the Hugging Face Hub: [emiliebrg01/stackoverflow-tagger](https://huggingface.co/emiliebrg01/stackoverflow-tagger).
+Each release is a tag (`v1.0.0`, `v1.1.0`…), so any former version can be restored:
+
+```bash
+python -m src.registry list                      # published versions
+python -m src.registry pull --version v1.0.0     # download a version into models/downloaded/
+```
+
+A new version is published from the last cell of notebook 02, after training (increase `VERSION` each time).
+
 ## Project structure
 
 ```
@@ -89,6 +101,8 @@ A third model, an **ensemble** of both, gives the best score.
 │   ├── tfidf_model.py     # TF-IDF model training
 │   ├── bert_model.py      # BERT training and prediction
 │   ├── ensemble.py        # weighted average of both models (weight tuned on validation)
+│   ├── registry.py        # versioned model releases on the Hugging Face Hub
+│   ├── tagger.py          # loads a published version and predicts (TF-IDF, BERT or ensemble)
 │   └── predict.py         # command-line prediction (TF-IDF)
 ├── tests/test_pipeline.py # automated tests (pytest)
 ├── results/               # JSON / CSV metrics, comparison chart

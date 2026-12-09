@@ -1,9 +1,12 @@
 numpy
 pandas
-scikit-learn>=1.4
+scikit-learn==1.6.1  # same version as the one that trained the published model
 iterative-stratification
 joblib
 huggingface_hub>=0.23
+fastapi
+uvicorn[standard]
+python-multipart
 matplotlib
 pytest
 jupyter
