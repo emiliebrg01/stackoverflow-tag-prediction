@@ -88,10 +88,39 @@ python -m src.registry pull --version v1.0.0     # download a version into model
 
 A new version is published from the last cell of notebook 02, after training (increase `VERSION` each time).
 
+## API (FastAPI)
+
+```bash
+uvicorn api.main:app --reload        # then open http://127.0.0.1:8000/docs
+```
+
+The model is downloaded from the Hugging Face Hub at startup (cached afterwards).
+Set `MODEL_VERSION=v1.0.0` to pin a version (default: latest).
+
+| Method | Endpoint | Input | Output |
+|---|---|---|---|
+| GET | `/health` | | `{"status": "ok"}` |
+| GET | `/model` | | loaded version and its test scores |
+| POST | `/predict` | `{"title": "...", "model": "ensemble"}` | tags of one question |
+| POST | `/predict/batch` | `{"titles": [...], "model": "ensemble"}` | tags of up to 1,000 questions |
+| POST | `/predict/file` | CSV file with a `title` column | same CSV + `predicted_tags`, `predicted_scores` |
+
+`model` is `ensemble` (default), `tfidf` or `bert`.
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
+     -d '{"title": "How to center a div with CSS?"}'
+# {"model":"ensemble","version":"v1.0.0","title":"How to center a div with CSS?",
+#  "tags":[{"tag":"css","score":0.995},{"tag":"html","score":0.891}]}
+```
+
 ## Project structure
 
 ```
-├── data/stackoverflow_posts.csv
+├── api/main.py            # REST API (FastAPI)
+├── data/
+│   ├── stackoverflow_posts.csv
+│   └── sample_questions.csv         # example file for /predict/file
 ├── notebooks/
 │   ├── 01_exploration_tfidf.ipynb   # exploration + TF-IDF model (runs locally)
 │   └── 02_bert_finetuning.ipynb     # BERT fine-tuning, ensemble + comparison (Colab, GPU)
@@ -104,7 +133,7 @@ A new version is published from the last cell of notebook 02, after training (in
 │   ├── registry.py        # versioned model releases on the Hugging Face Hub
 │   ├── tagger.py          # loads a published version and predicts (TF-IDF, BERT or ensemble)
 │   └── predict.py         # command-line prediction (TF-IDF)
-├── tests/test_pipeline.py # automated tests (pytest)
+├── tests/                 # automated tests (pytest): pipeline + API
 ├── results/               # JSON / CSV metrics, comparison chart
 └── requirements.txt
 ```
