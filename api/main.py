@@ -1,0 +1,199 @@
+"""REST API to predict the tags of Stack Overflow questions.
+
+Run locally:   uvicorn api.main:app --reload
+Documentation: http://127.0.0.1:8000/docs
+
+The model version is read from the MODEL_VERSION environment variable
+(a tag such as v1.0.0, or "main" for the latest published version).
+"""
+
+from __future__ import annotations
+
+import io
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+
+import pandas as pd
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import RedirectResponse, StreamingResponse
+from pydantic import BaseModel, Field, StringConstraints
+
+from src.tagger import MODELS, Tagger
+
+MODEL_VERSION = os.getenv("MODEL_VERSION", "main")
+MAX_TITLES = 1000  # per /predict/batch request
+MAX_FILE_ROWS = 5000  # per /predict/file request
+MAX_FILE_MB = 5
+
+ModelName = Literal["ensemble", "tfidf", "bert"]
+Title = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # The model is loaded once, at startup (tests inject a fake one beforehand)
+    if getattr(app.state, "tagger", None) is None:
+        app.state.tagger = Tagger.from_hub(MODEL_VERSION)
+    yield
+
+
+app = FastAPI(
+    title="Stack Overflow tag predictor",
+    description="Predicts the tags of a Stack Overflow question from its title "
+    "(TF-IDF, fine-tuned BERT, or their ensemble).",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+
+# ---------- Request / response schemas ----------
+
+
+class Tag(BaseModel):
+    tag: str
+    score: float = Field(description="Probability between 0 and 1")
+
+
+class PredictRequest(BaseModel):
+    title: Title = Field(examples=["How to center a div with CSS?"])
+    model: ModelName = "ensemble"
+
+
+class PredictResponse(BaseModel):
+    model: str
+    version: str
+    title: str
+    tags: list[Tag]
+
+
+class BatchRequest(BaseModel):
+    titles: list[Title] = Field(
+        min_length=1,
+        max_length=MAX_TITLES,
+        examples=[["How to center a div with CSS?", "Python list comprehension"]],
+    )
+    model: ModelName = "ensemble"
+
+
+class Prediction(BaseModel):
+    title: str
+    tags: list[Tag]
+
+
+class BatchResponse(BaseModel):
+    model: str
+    version: str
+    predictions: list[Prediction]
+
+
+def _to_tags(pairs: list[tuple[str, float]]) -> list[Tag]:
+    return [Tag(tag=t, score=s) for t, s in pairs]
+
+
+# ---------- Endpoints ----------
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/docs")
+
+
+@app.get("/health")
+def health():
+    """Liveness check."""
+    return {"status": "ok"}
+
+
+@app.get("/model")
+def model_info(request: Request):
+    """Loaded model version, its test scores and the available models."""
+    tagger = request.app.state.tagger
+    return {
+        "version": tagger.version,
+        "available_models": list(MODELS),
+        "default_model": "ensemble",
+        "metadata": tagger.metadata,
+    }
+
+
+@app.post("/predict", response_model=PredictResponse)
+def predict(body: PredictRequest, request: Request):
+    """Tags of one question."""
+    tagger = request.app.state.tagger
+    tags = tagger.predict([body.title], body.model)[0]
+    return PredictResponse(
+        model=body.model, version=tagger.version, title=body.title, tags=_to_tags(tags)
+    )
+
+
+@app.post("/predict/batch", response_model=BatchResponse)
+def predict_batch(body: BatchRequest, request: Request):
+    """Tags of a list of questions (up to 1,000)."""
+    tagger = request.app.state.tagger
+    results = tagger.predict(body.titles, body.model)
+    return BatchResponse(
+        model=body.model,
+        version=tagger.version,
+        predictions=[
+            Prediction(title=t, tags=_to_tags(tags))
+            for t, tags in zip(body.titles, results)
+        ],
+    )
+
+
+def _read_csv(content: bytes) -> pd.DataFrame:
+    """Read a CSV whatever its separator (, or ;) and encoding (UTF-8 or Excel/Windows)."""
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return pd.read_csv(
+                io.BytesIO(content), sep=None, engine="python", encoding=encoding
+            )
+        except UnicodeDecodeError:
+            continue
+        except Exception as exc:
+            raise HTTPException(400, f"Could not read the CSV file: {exc}")
+    raise HTTPException(400, "Could not decode the file: save it as UTF-8 CSV.")
+
+
+@app.post("/predict/file")
+def predict_file(
+    request: Request,
+    file: UploadFile = File(description="CSV file with a 'title' column"),
+    model: ModelName = Query("ensemble"),
+):
+    """Tags of every question of a CSV file (column `title`, up to 5,000 rows).
+
+    Returns the same CSV with two extra columns: `predicted_tags` and `predicted_scores` (separated by `;`).
+    """
+    content = file.file.read()
+    if len(content) > MAX_FILE_MB * 1_000_000:
+        raise HTTPException(413, f"File too large (max {MAX_FILE_MB} MB).")
+    df = _read_csv(content)
+
+    title_col = next((c for c in df.columns if str(c).strip().lower() == "title"), None)
+    if title_col is None:
+        raise HTTPException(
+            400, f"The CSV needs a 'title' column (found: {list(df.columns)})."
+        )
+    if len(df) > MAX_FILE_ROWS:
+        raise HTTPException(413, f"Too many rows ({len(df)}, max {MAX_FILE_ROWS}).")
+
+    titles = df[title_col].fillna("").astype(str).str.strip()
+    filled = titles != ""
+    results = iter(request.app.state.tagger.predict(titles[filled].tolist(), model))
+    preds = [
+        next(results) if keep else [] for keep in filled
+    ]  # empty titles get no tag
+    df["predicted_tags"] = [";".join(t for t, _ in p) for p in preds]
+    df["predicted_scores"] = [";".join(f"{s:.3f}" for _, s in p) for p in preds]
+
+    out_name = f"{Path(file.filename or 'questions').stem}_tagged.csv"
+    return StreamingResponse(
+        io.StringIO(df.to_csv(index=False)),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{out_name}"'},
+    )
