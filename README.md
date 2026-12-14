@@ -102,8 +102,8 @@ Set `MODEL_VERSION=v1.0.0` to pin a version (default: latest).
 | GET | `/health` | | `{"status": "ok"}` |
 | GET | `/model` | | loaded version and its test scores |
 | POST | `/predict` | `{"title": "...", "model": "ensemble"}` | tags of one question |
-| POST | `/predict/batch` | `{"titles": [...], "model": "ensemble"}` | tags of up to 1,000 questions |
-| POST | `/predict/file` | CSV file with a `title` column | same CSV + `predicted_tags`, `predicted_scores` |
+| POST | `/predict/batch/json` | `{"titles": [...], "model": "ensemble"}` | batch in JSON: tags of up to 1,000 questions |
+| POST | `/predict/batch/csv` | CSV file with a `title` column | batch in CSV: same CSV + `predicted_tags`, `predicted_scores` |
 
 `model` is `ensemble` (default), `tfidf` or `bert`.
 
@@ -149,7 +149,7 @@ The interface calls the API at `API_URL` (default: `http://127.0.0.1:8000`). Its
 │   └── assets/            # CSS + T-rex drawing (SVG)
 ├── data/
 │   ├── stackoverflow_posts.csv
-│   └── sample_questions.csv         # example file for /predict/file
+│   └── sample_questions.csv         # example file for /predict/batch/csv
 ├── docs/tag-rex.png       # screenshot of the interface
 ├── notebooks/
 │   ├── 01_exploration_tfidf.ipynb   # exploration + TF-IDF model (runs locally)

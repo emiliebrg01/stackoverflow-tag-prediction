@@ -58,7 +58,7 @@ def test_predict_rejects_invalid_input(client, payload):
 
 
 def test_predict_batch(client):
-    r = client.post("/predict/batch", json={"titles": ["Python dict", "Center a div"]})
+    r = client.post("/predict/batch/json", json={"titles": ["Python dict", "Center a div"]})
     assert r.status_code == 200
     preds = r.json()["predictions"]
     assert [p["tags"][0]["tag"] for p in preds] == ["python", "css"]
@@ -66,13 +66,13 @@ def test_predict_batch(client):
 
 @pytest.mark.parametrize("titles", [[], ["ok", ""], ["x"] * 1001])
 def test_predict_batch_rejects_invalid_input(client, titles):
-    assert client.post("/predict/batch", json={"titles": titles}).status_code == 422
+    assert client.post("/predict/batch/json", json={"titles": titles}).status_code == 422
 
 
 @pytest.mark.parametrize("sep", [",", ";"])
 def test_predict_file(client, sep):
     csv = f"id{sep}title\n1{sep}Python dict\n2{sep}\n3{sep}Center a div\n"
-    r = client.post("/predict/file", files={"file": ("questions.csv", csv, "text/csv")})
+    r = client.post("/predict/batch/csv", files={"file": ("questions.csv", csv, "text/csv")})
     assert r.status_code == 200
     assert 'filename="questions_tagged.csv"' in r.headers["content-disposition"]
     out = pd.read_csv(io.StringIO(r.text), keep_default_na=False)
@@ -86,7 +86,7 @@ def test_predict_file(client, sep):
 
 def test_predict_file_single_column_keeps_commas(client):
     csv = "title\nHow to merge two dicts, in Python?\nCenter a div\n"
-    r = client.post("/predict/file", files={"file": ("q.csv", csv, "text/csv")})
+    r = client.post("/predict/batch/csv", files={"file": ("q.csv", csv, "text/csv")})
     assert r.status_code == 200
     out = pd.read_csv(io.StringIO(r.text), keep_default_na=False)
     assert out["title"].tolist() == [
@@ -100,19 +100,19 @@ def test_predict_file_excel_encoding(client):
     csv = "title;auteur\nPython dict;Émilie\n".encode(
         "cp1252"
     )  # CSV saved by Excel (French Windows)
-    r = client.post("/predict/file", files={"file": ("q.csv", csv, "text/csv")})
+    r = client.post("/predict/batch/csv", files={"file": ("q.csv", csv, "text/csv")})
     assert r.status_code == 200
     assert "Émilie" in r.text
 
 
 def test_predict_file_empty(client):
-    r = client.post("/predict/file", files={"file": ("q.csv", "", "text/csv")})
+    r = client.post("/predict/batch/csv", files={"file": ("q.csv", "", "text/csv")})
     assert r.status_code == 400
 
 
 def test_predict_file_without_title_column(client):
     r = client.post(
-        "/predict/file", files={"file": ("q.csv", "id,text\n1,hello\n", "text/csv")}
+        "/predict/batch/csv", files={"file": ("q.csv", "id,text\n1,hello\n", "text/csv")}
     )
     assert r.status_code == 400
     assert "title" in r.json()["detail"]

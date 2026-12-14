@@ -23,8 +23,8 @@ from pydantic import BaseModel, Field, StringConstraints
 from src.tagger import MODELS, Tagger
 
 MODEL_VERSION = os.getenv("MODEL_VERSION", "main")
-MAX_TITLES = 1000  # per /predict/batch request
-MAX_FILE_ROWS = 5000  # per /predict/file request
+MAX_TITLES = 1000  # per /predict/batch/json request
+MAX_FILE_ROWS = 5000  # per /predict/batch/csv request
 MAX_FILE_MB = 5
 
 ModelName = Literal["ensemble", "tfidf", "bert"]
@@ -130,9 +130,9 @@ def predict(body: PredictRequest, request: Request):
     )
 
 
-@app.post("/predict/batch", response_model=BatchResponse)
-def predict_batch(body: BatchRequest, request: Request):
-    """Tags of a list of questions (up to 1,000)."""
+@app.post("/predict/batch/json", response_model=BatchResponse)
+def predict_batch_json(body: BatchRequest, request: Request):
+    """Batch prediction, JSON in / JSON out: tags of a list of questions (up to 1,000)."""
     tagger = request.app.state.tagger
     results = tagger.predict(body.titles, body.model)
     return BatchResponse(
@@ -168,13 +168,13 @@ def _read_csv(content: bytes) -> pd.DataFrame:
         raise HTTPException(400, f"Could not read the CSV file: {exc}")
 
 
-@app.post("/predict/file")
-def predict_file(
+@app.post("/predict/batch/csv")
+def predict_batch_csv(
     request: Request,
     file: UploadFile = File(description="CSV file with a 'title' column"),
     model: ModelName = Query("ensemble"),
 ):
-    """Tags of every question of a CSV file (column `title`, up to 5,000 rows).
+    """Batch prediction, CSV in / CSV out: tags of every question of a CSV file (column `title`, up to 5,000 rows).
 
     Returns the same CSV with two extra columns: `predicted_tags` and `predicted_scores` (separated by `;`).
     """
