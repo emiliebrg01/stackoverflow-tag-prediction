@@ -3,8 +3,11 @@
 Run locally:   uvicorn api.main:app --reload
 Documentation: http://127.0.0.1:8000/docs
 
-The model version is read from the MODEL_VERSION environment variable
-(a tag such as v1.0.0, or "main" for the latest published version).
+Environment variables:
+    MODEL_VERSION   model version to serve: a tag such as v1.1.0, or "main" (latest)
+    MAX_TITLES      max titles per /predict/batch/json request (default 1000)
+    MAX_FILE_ROWS   max rows per /predict/batch/csv request (default 5000)
+Lower the two limits on a small server, where BERT is slow.
 """
 
 from __future__ import annotations
@@ -23,8 +26,8 @@ from pydantic import BaseModel, Field, StringConstraints
 from src.tagger import MODELS, Tagger
 
 MODEL_VERSION = os.getenv("MODEL_VERSION", "main")
-MAX_TITLES = 1000  # per /predict/batch/json request
-MAX_FILE_ROWS = 5000  # per /predict/batch/csv request
+MAX_TITLES = int(os.getenv("MAX_TITLES", "1000"))  # per /predict/batch/json request
+MAX_FILE_ROWS = int(os.getenv("MAX_FILE_ROWS", "5000"))  # per /predict/batch/csv request
 MAX_FILE_MB = 5
 
 ModelName = Literal["ensemble", "tfidf", "bert"]
@@ -110,13 +113,14 @@ def health():
 
 @app.get("/model")
 def model_info(request: Request):
-    """Loaded model version, its test scores and the available models."""
+    """Loaded model version, its test scores, the available models and the batch limits."""
     tagger = request.app.state.tagger
     return {
         "version": tagger.version,
         "available_models": list(MODELS),
         "default_model": "ensemble",
         "metadata": tagger.metadata,
+        "limits": {"max_titles": MAX_TITLES, "max_file_rows": MAX_FILE_ROWS},
     }
 
 
@@ -132,7 +136,7 @@ def predict(body: PredictRequest, request: Request):
 
 @app.post("/predict/batch/json", response_model=BatchResponse)
 def predict_batch_json(body: BatchRequest, request: Request):
-    """Batch prediction, JSON in / JSON out: tags of a list of questions (up to 1,000)."""
+    """Batch prediction, JSON in / JSON out: tags of a list of questions (up to MAX_TITLES, 1,000 by default)."""
     tagger = request.app.state.tagger
     results = tagger.predict(body.titles, body.model)
     return BatchResponse(
@@ -174,7 +178,7 @@ def predict_batch_csv(
     file: UploadFile = File(description="CSV file with a 'title' column"),
     model: ModelName = Query("ensemble"),
 ):
-    """Batch prediction, CSV in / CSV out: tags of every question of a CSV file (column `title`, up to 5,000 rows).
+    """Batch prediction, CSV in / CSV out: tags of every question of a CSV file (column `title`, up to MAX_FILE_ROWS rows, 5,000 by default).
 
     Returns the same CSV with two extra columns: `predicted_tags` and `predicted_scores` (separated by `;`).
     """

@@ -8,3 +8,6 @@ __pycache__/
 .venv/
 venv/
 .ipynb_checkpoints/
+
+# Hugging Face model cache (Render build)
+.hf_cache/

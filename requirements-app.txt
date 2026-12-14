@@ -1,0 +1,4 @@
+# The web interface only (server deployment): it calls the API, so no model library is needed.
+streamlit>=1.50
+requests
+pandas

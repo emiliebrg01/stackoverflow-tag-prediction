@@ -37,6 +37,7 @@ def test_model_info(client):
     body = client.get("/model").json()
     assert body["version"] == "test"
     assert body["default_model"] == "ensemble"
+    assert body["limits"] == {"max_titles": 1000, "max_file_rows": 5000}  # read by the interface
 
 
 def test_predict_one_title(client):

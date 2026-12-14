@@ -1,0 +1,44 @@
+# Render Blueprint: the API and the web interface, as two free web services.
+# Render dashboard -> New -> Blueprint -> pick this GitHub repo.
+services:
+  # Prediction API (FastAPI). The model is downloaded from the Hugging Face Hub
+  # during the build, so a sleeping service wakes up faster.
+  - type: web
+    name: tag-rex-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: >-
+      pip install -r requirements-api.txt &&
+      python -c "import os; from src.registry import pull; pull(os.environ['MODEL_VERSION'])"
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: MODEL_VERSION # light version: fits in 512 MB without PyTorch
+        value: v1.1.0
+      - key: HF_HOME # model cache inside the project folder, kept from build to run
+        value: /opt/render/project/src/.hf_cache
+      - key: BERT_THREADS # the free plan has 0.1 CPU
+        value: "1"
+      - key: MAX_TITLES # BERT is slow on 0.1 CPU: smaller batches
+        value: "200"
+      - key: MAX_FILE_ROWS
+        value: "500"
+
+  # Web interface (Streamlit), calls the API at API_URL
+  - type: web
+    name: tag-rex
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements-app.txt
+    startCommand: >-
+      streamlit run app/streamlit_app.py --server.port $PORT
+      --server.address 0.0.0.0 --server.headless true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: API_URL # public address of tag-rex-api, e.g. https://tag-rex-api.onrender.com
+        sync: false

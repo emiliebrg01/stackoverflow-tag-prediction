@@ -164,6 +164,23 @@ streamlit run app/streamlit_app.py    # terminal 2: the interface, http://localh
 
 The interface calls the API at `API_URL` (default: `http://127.0.0.1:8000`). Its look is set in `.streamlit/config.toml` (theme colors), `app/assets/` (CSS and T-rex drawing) and `app/trex_widget.py` (mascot behaviour).
 
+## Deployment (Render)
+
+The API and the interface run as two free web services on [Render](https://render.com), described in `render.yaml`:
+
+| Service | Installs | Starts | Settings |
+|---|---|---|---|
+| `tag-rex-api` | `requirements-api.txt`, then downloads the model | `uvicorn api.main:app` | `MODEL_VERSION=v1.1.0`, `BERT_THREADS=1`, `MAX_TITLES=200`, `MAX_FILE_ROWS=500` |
+| `tag-rex` | `requirements-app.txt` | `streamlit run app/streamlit_app.py` | `API_URL` = public address of the API |
+
+To deploy: Render dashboard → *New* → *Blueprint* → pick this GitHub repository. Every `git push` on `main` deploys again.
+
+Free plan limits, and how the project copes with them:
+
+- **512 MB of RAM**: the light model version (`v1.1.0`, BERT in ONNX int8, no PyTorch) uses ~350 MB.
+- **0.1 CPU**: BERT is slow, so batches are limited to 200 titles (JSON) and 500 rows (CSV).
+- **Sleep after 15 minutes without traffic**: the first visit then takes about a minute. The interface waits for the API to wake up instead of reporting it offline.
+
 ## Project structure
 
 ```
@@ -192,8 +209,10 @@ The interface calls the API at `API_URL` (default: `http://127.0.0.1:8000`). Its
 │   └── predict.py         # command-line prediction (TF-IDF)
 ├── tests/                 # automated tests (pytest): pipeline, API, mascot growth
 ├── results/               # JSON / CSV metrics, comparison chart
+├── render.yaml            # deployment on Render (API + interface)
 ├── requirements.txt       # everything (training, notebooks, API, interface, tests)
-└── requirements-api.txt   # the API alone, for the server (no PyTorch)
+├── requirements-api.txt   # the API alone, for the server (no PyTorch)
+└── requirements-app.txt   # the interface alone, for the server
 ```
 
 ## Usage

@@ -20,6 +20,7 @@ from trex_widget import trex_html
 
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000").rstrip("/")
 TIMEOUT = 300  # seconds: a large file with BERT can take a while on CPU
+WAKE_TIMEOUT = 120  # seconds: a free cloud server sleeps when unused and takes ~1 min to wake up
 ASSETS = Path(__file__).parent / "assets"
 LINKS = {
     "API docs": f"{API_URL}/docs",
@@ -71,12 +72,21 @@ def call_api(method: str, path: str, **kwargs) -> requests.Response | None:
     return r
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(
+    ttl=60,
+    show_spinner="Waking up the prediction service… (up to a minute after a quiet period)",
+)
+def _fetch_model_info() -> dict:
+    r = requests.get(f"{API_URL}/model", timeout=WAKE_TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
 def model_info() -> dict | None:
+    """Model served by the API, or None if it is unreachable (failures are not cached: retried on the next run)."""
     try:
-        r = requests.get(f"{API_URL}/model", timeout=10)
-        return r.json() if r.ok else None
-    except requests.RequestException:
+        return _fetch_model_info()
+    except (requests.RequestException, ValueError):
         return None
 
 
@@ -205,6 +215,9 @@ info = model_info()
 meta = info["metadata"] if info else {}
 F1 = meta.get("test_f1_micro")
 VERSION = info["version"] if info else "offline"
+LIMITS = (info or {}).get("limits", {})
+MAX_TITLES = LIMITS.get("max_titles", 1000)
+MAX_FILE_ROWS = LIMITS.get("max_file_rows", 5000)
 model = st.session_state.get(
     "model", "ensemble"
 )  # the selector is rendered under the tool
@@ -288,8 +301,8 @@ with tab_many:
         if st.button(
             "Predict tags", type="primary", key="go_paste", disabled=not titles
         ):
-            if len(titles) > 1000:
-                st.warning("Up to 1,000 titles at once: use a CSV file for more.")
+            if len(titles) > MAX_TITLES:
+                st.warning(f"Up to {MAX_TITLES:,} titles at once: remove some lines.")
             else:
                 with st.spinner(f"Reading {len(titles)} questions…"):
                     r = call_api(
@@ -319,7 +332,7 @@ with tab_many:
                     roar = top_tags(df)
     else:
         st.caption(
-            "The file needs a column named **title** (one question per row, up to 5,000 rows). "
+            f"The file needs a column named **title** (one question per row, up to {MAX_FILE_ROWS:,} rows). "
             "Other columns are kept as they are."
         )
         uploaded = st.file_uploader(
