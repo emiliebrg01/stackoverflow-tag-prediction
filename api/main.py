@@ -149,14 +149,23 @@ def _read_csv(content: bytes) -> pd.DataFrame:
     """Read a CSV whatever its separator (, or ;) and encoding (UTF-8 or Excel/Windows)."""
     for encoding in ("utf-8-sig", "cp1252"):
         try:
-            return pd.read_csv(
-                io.BytesIO(content), sep=None, engine="python", encoding=encoding
-            )
+            text = content.decode(encoding)
+            break
         except UnicodeDecodeError:
             continue
-        except Exception as exc:
-            raise HTTPException(400, f"Could not read the CSV file: {exc}")
-    raise HTTPException(400, "Could not decode the file: save it as UTF-8 CSV.")
+    else:
+        raise HTTPException(400, "Could not decode the file: save it as UTF-8 CSV.")
+
+    # Separator = the one found in the header line; none found -> single-column file,
+    # read line by line so that commas inside titles are kept
+    header = text.splitlines()[0] if text.strip() else ""
+    sep = max([",", ";", "\t"], key=header.count)
+    if header.count(sep) == 0:
+        sep = "\x1f"  # a character never found in text
+    try:
+        return pd.read_csv(io.StringIO(text), sep=sep)
+    except Exception as exc:
+        raise HTTPException(400, f"Could not read the CSV file: {exc}")
 
 
 @app.post("/predict/file")

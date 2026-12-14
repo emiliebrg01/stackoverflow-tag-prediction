@@ -114,13 +114,43 @@ curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
 #  "tags":[{"tag":"css","score":0.995},{"tag":"html","score":0.891}]}
 ```
 
+## Web interface: Tag-Rex (Streamlit)
+
+![Tag-Rex, the web interface](docs/tag-rex.png)
+
+```bash
+uvicorn api.main:app                  # terminal 1: the API
+streamlit run app/streamlit_app.py    # terminal 2: the interface, http://localhost:8501
+```
+
+- **One question**: type a title, or click one of the examples, and get the suggested tags ranked by confidence.
+- **Many questions**: paste several titles (one per line) or upload a CSV file with a `title` column (a template can be downloaded). Results come as summary figures, a table, and a CSV to download.
+- **Model used**: ensemble (default, best accuracy), TF-IDF (fastest) or BERT, chosen under the tool.
+- The header shows whether the prediction service is online and which model version it serves.
+
+**The mascot grows with the model.** Its growth stage depends on the test micro F1 of the published version, so a better release makes it evolve:
+
+| Stage | Egg | Hatchling | Juvenile | Adult | Tyrant |
+|---|---|---|---|---|---|
+| Test micro F1 | < 0.40 | 0.40 – 0.55 | 0.55 – 0.70 | 0.70 – 0.85 | ≥ 0.85 |
+
+`v1.0.0` (F1 = 0.583) is a **Juvenile**. The T-rex also reacts to the page: its eyes follow the mouse, it leans in while you type, opens its jaw on hover, roars the predicted tags, and falls asleep when the API is offline.
+
+The interface calls the API at `API_URL` (default: `http://127.0.0.1:8000`). Its look is set in `.streamlit/config.toml` (theme colors), `app/assets/` (CSS and T-rex drawing) and `app/trex_widget.py` (mascot behaviour).
+
 ## Project structure
 
 ```
+├── .streamlit/config.toml # interface theme (colors)
 ├── api/main.py            # REST API (FastAPI)
+├── app/
+│   ├── streamlit_app.py   # web interface (Streamlit), calls the API
+│   ├── trex_widget.py     # interactive mascot that grows with the model's F1
+│   └── assets/            # CSS + T-rex drawing (SVG)
 ├── data/
 │   ├── stackoverflow_posts.csv
 │   └── sample_questions.csv         # example file for /predict/file
+├── docs/tag-rex.png       # screenshot of the interface
 ├── notebooks/
 │   ├── 01_exploration_tfidf.ipynb   # exploration + TF-IDF model (runs locally)
 │   └── 02_bert_finetuning.ipynb     # BERT fine-tuning, ensemble + comparison (Colab, GPU)
@@ -133,7 +163,7 @@ curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
 │   ├── registry.py        # versioned model releases on the Hugging Face Hub
 │   ├── tagger.py          # loads a published version and predicts (TF-IDF, BERT or ensemble)
 │   └── predict.py         # command-line prediction (TF-IDF)
-├── tests/                 # automated tests (pytest): pipeline + API
+├── tests/                 # automated tests (pytest): pipeline, API, mascot growth
 ├── results/               # JSON / CSV metrics, comparison chart
 └── requirements.txt
 ```

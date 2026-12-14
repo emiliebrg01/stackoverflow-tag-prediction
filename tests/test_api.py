@@ -84,6 +84,32 @@ def test_predict_file(client, sep):
     assert out["predicted_scores"].tolist() == ["0.900", "", "0.800;0.600"]
 
 
+def test_predict_file_single_column_keeps_commas(client):
+    csv = "title\nHow to merge two dicts, in Python?\nCenter a div\n"
+    r = client.post("/predict/file", files={"file": ("q.csv", csv, "text/csv")})
+    assert r.status_code == 200
+    out = pd.read_csv(io.StringIO(r.text), keep_default_na=False)
+    assert out["title"].tolist() == [
+        "How to merge two dicts, in Python?",
+        "Center a div",
+    ]
+    assert out["predicted_tags"].tolist() == ["python", "css;html"]
+
+
+def test_predict_file_excel_encoding(client):
+    csv = "title;auteur\nPython dict;Émilie\n".encode(
+        "cp1252"
+    )  # CSV saved by Excel (French Windows)
+    r = client.post("/predict/file", files={"file": ("q.csv", csv, "text/csv")})
+    assert r.status_code == 200
+    assert "Émilie" in r.text
+
+
+def test_predict_file_empty(client):
+    r = client.post("/predict/file", files={"file": ("q.csv", "", "text/csv")})
+    assert r.status_code == 400
+
+
 def test_predict_file_without_title_column(client):
     r = client.post(
         "/predict/file", files={"file": ("q.csv", "id,text\n1,hello\n", "text/csv")}

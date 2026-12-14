@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 190" class="rex">
+  <ellipse class="shadow" cx="150" cy="172" rx="92" ry="6" fill="#064E3B" fill-opacity="0.10"/>
+
+  <!-- Stage 1: egg -->
+  <g class="egg">
+    <path d="M160 40 C190 40 212 86 212 118 C212 150 190 168 160 168 C130 168 108 150 108 118 C108 86 130 40 160 40 Z" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="2"/>
+    <path d="M114 104 L128 94 L140 106 L152 92 L166 104 L180 92 L194 104 L206 96 L207 108 L194 116 L180 104 L166 116 L152 104 L140 118 L128 106 L114 116 Z" fill="#064E3B"/>
+    <g class="eye"><circle cx="160" cy="105" r="4.4" fill="#F0FDF4"/><circle class="pupil" cx="161" cy="105" r="2.4" fill="#022C22"/></g>
+    <path d="M134 136 C142 134 150 138 154 144" fill="none" stroke="#A7F3D0" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Stages 2-5: the T-rex -->
+  <g class="body-wrap">
+    <g class="breath">
+      <!-- far leg -->
+      <path d="M150 104 C168 102 176 116 172 132 L168 150 L180 155 C184 157 182 163 177 163 L156 163 L159 146 C150 136 144 116 150 104 Z" fill="#065F46"/>
+      <!-- far arm -->
+      <path d="M200 98 C206 102 208 108 206 113" stroke="#065F46" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <!-- tail + body -->
+      <g class="tail">
+        <path d="M10 66 C46 72 92 80 132 80 C162 80 186 74 202 62 L222 80 C212 98 194 112 170 120 C148 128 124 128 104 120 C78 110 46 90 10 66 Z" fill="#047857"/>
+      </g>
+      <!-- belly light -->
+      <path d="M118 118 C140 124 168 118 190 100 C192 110 180 120 166 124 C148 130 130 128 118 118 Z" fill="#10B981" fill-opacity="0.55"/>
+      <!-- back scutes (adult+) -->
+      <path class="scutes" d="M64 80 L70 71 L76 81 Z M86 83 L93 73 L99 83 Z M110 83 L117 72 L123 82 Z M134 81 L141 70 L147 80 Z M158 78 L165 67 L171 77 Z M182 70 L189 60 L194 69 Z" fill="#34D399"/>
+      <!-- near leg -->
+      <path d="M124 96 C146 88 164 102 158 124 L152 148 L166 153 C171 155 169 162 163 162 L138 162 L141 142 C128 134 116 112 124 96 Z" fill="#047857"/>
+      <!-- near arm -->
+      <path d="M196 100 C204 103 208 109 207 116" stroke="#047857" stroke-width="5.5" fill="none" stroke-linecap="round"/>
+      <!-- head -->
+      <g class="head">
+        <path d="M194 50 C202 30 234 24 262 28 C280 31 292 38 294 48 L292 56 L238 62 C224 68 210 70 200 66 C192 62 190 56 194 50 Z" fill="#047857"/>
+        <g class="jaw">
+          <path d="M220 62 L290 58 C290 68 280 76 266 76 L232 78 C224 76 218 70 220 62 Z" fill="#065F46"/>
+          <path d="M240 62 L243 67 L246 61.6 Z M254 61 L257 66 L260 60.7 Z M268 60.2 L271 65 L274 59.9 Z M281 59.4 L283.5 63.5 L286 59.2 Z" fill="#F0FDF4"/>
+        </g>
+        <path d="M244 57.6 L247 62.5 L250 57.3 Z M258 56.8 L261 61.6 L264 56.5 Z M272 56 L275 60.6 L278 55.7 Z" fill="#F0FDF4"/>
+        <path d="M232 33 C238 29 248 29 254 31" stroke="#065F46" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <g class="eye">
+          <circle cx="244" cy="40" r="5.2" fill="#F0FDF4"/>
+          <circle class="pupil" cx="245" cy="40" r="2.8" fill="#022C22"/>
+        </g>
+        <ellipse cx="286" cy="40" rx="2" ry="1.3" fill="#022C22"/>
+        <!-- eggshell cap (hatchling) -->
+        <path class="shell" d="M204 42 C208 20 238 10 260 18 L255 29 L246 21 L239 31 L231 21 L223 31 L214 23 Z" fill="#FFFFFF" stroke="#10B981" stroke-width="2.2" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+</svg>
