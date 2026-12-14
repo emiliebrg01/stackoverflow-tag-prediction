@@ -53,12 +53,11 @@ def build_bundle(version: str, out_dir: Path = BUNDLE_DIR) -> Path:
     shutil.copytree(bert_dir, out_dir / "bert")
     shutil.copytree(RESULTS_DIR, out_dir / "metrics")
 
-    ens = json.loads(ens_path.read_text())
+    ens = json.loads(ens_path.read_text(encoding="utf-8"))
     (out_dir / "ensemble.json").write_text(
         json.dumps(
             {"bert_weight": ens["bert_weight"], "threshold": ens["threshold"]}, indent=2
-        )
-    )
+        ), encoding="utf-8")
     meta = {
         "version": version,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -66,15 +65,14 @@ def build_bundle(version: str, out_dir: Path = BUNDLE_DIR) -> Path:
         "test_f1_micro": ens["f1_micro"],
         "test_f1_macro": ens["f1_macro"],
     }
-    (out_dir / "metadata.json").write_text(json.dumps(meta, indent=2))
+    (out_dir / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     (out_dir / "README.md").write_text(
         f"# Stack Overflow tag predictor — {version}\n\n"
         "Predicts the tags of a Stack Overflow question from its title (86 tags, multi-label).\n"
         "Ensemble of TF-IDF + logistic regression and fine-tuned `bert-base-uncased`.\n\n"
         f"Test micro F1: **{meta['test_f1_micro']}**, macro F1: **{meta['test_f1_macro']}**\n\n"
         f"Source code: commit `{meta['git_commit']}` of "
-        "https://github.com/emiliebrg01/stackoverflow-tag-prediction\n"
-    )
+        "https://github.com/emiliebrg01/stackoverflow-tag-prediction\n", encoding="utf-8")
     return out_dir
 
 
@@ -86,17 +84,31 @@ def list_versions(repo_id: str = HF_REPO) -> list[str]:
         return []
 
 
-def push(version: str, repo_id: str = HF_REPO, private: bool = False) -> None:
-    """Upload the bundle to the Hub and tag it with `version` (refuses to overwrite a version)."""
+def push(
+    version: str,
+    repo_id: str = HF_REPO,
+    private: bool = False,
+    bundle: Path | None = None,
+) -> None:
+    """Upload a bundle to the Hub and tag it with `version` (refuses to overwrite a version).
+
+    `bundle` is a ready folder (e.g. the light version from src.compress); by default
+    it is built from the models trained locally.
+    """
     if version in list_versions(repo_id):
         raise ValueError(
             f"{version} already exists on {repo_id}: choose a new version number."
         )
-    bundle = build_bundle(version)
+    bundle = build_bundle(version) if bundle is None else Path(bundle)
     api = HfApi()
     api.create_repo(repo_id, repo_type="model", private=private, exist_ok=True)
+    # delete_patterns: files of the previous release that are not in this bundle are removed
+    # from "main" (they stay available under their own tag)
     api.upload_folder(
-        repo_id=repo_id, folder_path=bundle, commit_message=f"Release {version}"
+        repo_id=repo_id,
+        folder_path=bundle,
+        commit_message=f"Release {version}",
+        delete_patterns="*",
     )
     api.create_tag(repo_id, tag=version, tag_message=f"Release {version}")
     print(f"Published: https://huggingface.co/{repo_id}/tree/{version}")

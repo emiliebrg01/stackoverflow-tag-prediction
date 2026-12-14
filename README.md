@@ -88,6 +88,30 @@ python -m src.registry pull --version v1.0.0     # download a version into model
 
 A new version is published from the last cell of notebook 02, after training (increase `VERSION` each time).
 
+### Light version for a small server (`v1.1.0`)
+
+`v1.0.0` needs PyTorch and ~920 MB of RAM to serve the three models: too much for a free cloud server (512 MB).
+`v1.1.0` is the same model made lighter by `src/compress.py`:
+
+- BERT is exported to **ONNX** and **quantized to int8** (weights stored on 8 bits instead of 32);
+- it runs with `onnxruntime`, **without PyTorch**;
+- the BERT threshold and the ensemble threshold are tuned again on validation.
+
+| | v1.0.0 (PyTorch) | v1.1.0 (ONNX int8) |
+|---|---|---|
+| BERT size | 438 MB | **110 MB** |
+| API memory (peak, batch of 1,000 titles) | ~920 MB | **375 MB** |
+| BERT time per question (1 CPU thread) | 82 ms | **9 ms** |
+| Test micro F1, BERT alone | **0.562** | 0.544 |
+| Test micro F1, ensemble | 0.583 | **0.586** |
+
+BERT alone loses 2 points, but the ensemble (the default model) keeps its accuracy.
+
+```bash
+python -m src.compress --source v1.0.0 --version v1.1.0          # build models/bundle_light and print its test scores
+python -m src.compress --source v1.0.0 --version v1.1.0 --push   # ... and publish it
+```
+
 ## API (FastAPI)
 
 ```bash
@@ -95,7 +119,9 @@ uvicorn api.main:app --reload        # then open http://127.0.0.1:8000/docs
 ```
 
 The model is downloaded from the Hugging Face Hub at startup (cached afterwards).
-Set `MODEL_VERSION=v1.0.0` to pin a version (default: latest).
+Set `MODEL_VERSION=v1.1.0` to pin a version (default: latest).
+With a light version (`v1.1.0` or later), the API only needs `requirements-api.txt` (no PyTorch).
+On a server with a fraction of a CPU, set `BERT_THREADS=1`.
 
 | Method | Endpoint | Input | Output |
 |---|---|---|---|
@@ -161,11 +187,13 @@ The interface calls the API at `API_URL` (default: `http://127.0.0.1:8000`). Its
 │   ├── bert_model.py      # BERT training and prediction
 │   ├── ensemble.py        # weighted average of both models (weight tuned on validation)
 │   ├── registry.py        # versioned model releases on the Hugging Face Hub
+│   ├── compress.py        # light version: BERT to ONNX int8, thresholds tuned again
 │   ├── tagger.py          # loads a published version and predicts (TF-IDF, BERT or ensemble)
 │   └── predict.py         # command-line prediction (TF-IDF)
 ├── tests/                 # automated tests (pytest): pipeline, API, mascot growth
 ├── results/               # JSON / CSV metrics, comparison chart
-└── requirements.txt
+├── requirements.txt       # everything (training, notebooks, API, interface, tests)
+└── requirements-api.txt   # the API alone, for the server (no PyTorch)
 ```
 
 ## Usage

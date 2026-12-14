@@ -1,9 +1,12 @@
+# Everything (training, notebooks, API, interface, tests). The API alone: requirements-api.txt
 numpy
 pandas
 scikit-learn==1.6.1  # same version as the one that trained the published model
 iterative-stratification
 joblib
 huggingface_hub>=0.23
+onnxruntime          # light BERT (ONNX int8), used by the API
+tokenizers
 fastapi
 uvicorn[standard]
 python-multipart
@@ -12,6 +15,8 @@ requests
 matplotlib
 pytest
 jupyter
-# For BERT (not needed for the TF-IDF model; preinstalled on Google Colab)
+# For BERT training and its ONNX export (preinstalled on Google Colab, except onnx/onnxscript)
 torch
 transformers>=4.40
+onnx
+onnxscript
