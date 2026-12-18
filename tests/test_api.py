@@ -43,6 +43,7 @@ def test_model_info(client):
     # everything the interface shows comes from here
     assert body["limits"] == {"max_titles": 1000, "max_file_rows": 5000, "max_top_k": 10}
     assert body["tags"] == ["css", "html", "python"]
+    assert body["n_tags"] == 3
     assert set(body["models"]) == {"ensemble", "tfidf", "bert"}
     assert body["models"]["bert"]["train_examples"] == 100
     assert "How to center a div with CSS?" in body["examples"]  # from data/sample_questions.csv

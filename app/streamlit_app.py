@@ -264,6 +264,7 @@ info = model_info()
 meta = (info or {}).get("metadata", {})
 CARDS: dict = (info or {}).get("models", {})
 TAGS: list[str] = (info or {}).get("tags", [])
+N_TAGS: int | None = (info or {}).get("n_tags")
 EXAMPLES: list[str] = (info or {}).get("examples", [])
 LIMITS: dict = (info or {}).get("limits", {})
 LINKS: dict = (info or {}).get("links", {})
@@ -312,14 +313,14 @@ if info is None:
 
 col_text, col_rex = st.columns([1.15, 1], gap="large", vertical_alignment="center")
 with col_text:
-    tags_text = f"<b>{len(TAGS)} Stack Overflow tags</b>" if TAGS else "Stack Overflow tags"
+    tags_text = f"<b>{N_TAGS} Stack Overflow tags</b>" if N_TAGS else "Stack Overflow tags"
     html_block(f"""
 <span class="eyebrow">● Stack Overflow tag prediction</span>
 <div class="hero-title">Find the right tags for any <span>programming question.</span></div>
 <p class="lede">Paste the title of a question: Tag-Rex suggests the most relevant tags among
 {tags_text}, each with a confidence score. You can also tag a whole list or a CSV file at once.</p>
 <div class="facts">
-  <div><div class="fact-value">{len(TAGS) if TAGS else "—"}</div><div class="fact-label">tags known</div></div>
+  <div><div class="fact-value">{N_TAGS or "—"}</div><div class="fact-label">tags known</div></div>
   <div><div class="fact-value">{num(CARDS[model]["f1_micro"], ".2f") if model else "—"}</div>
   <div class="fact-label">F1 score · {esc(CARDS[model]["label"]) if model else "test"}</div></div>
   <div><div class="fact-value">{esc(VERSION)}</div><div class="fact-label">model version</div></div>
@@ -471,7 +472,7 @@ if info:
     st.dataframe(comparison_table(), hide_index=True, width="stretch")
     if any(c["train_examples"] is None for c in CARDS.values()):
         st.caption("—: not recorded for this model version (versions published by the retraining workflow have it).")
-    with st.expander(f"The {len(TAGS)} tags the models know", icon=":material/sell:"):
+    with st.expander(f"The {N_TAGS} tags the models know", icon=":material/sell:"):
         html_block('<div class="tag-cloud">' + "".join(f'<span class="tag">{esc(t)}</span>' for t in TAGS) + "</div>")
 
 html_block(f"""
@@ -480,7 +481,7 @@ html_block(f"""
   <div class="step"><span class="step-num">01</span><div class="step-title">Write a question title</div>
   <div class="step-text">Type it, or pick one of the examples. A title is enough.</div></div>
   <div class="step"><span class="step-num">02</span><div class="step-title">The model reads it</div>
-  <div class="step-text">A TF-IDF model and a BERT model score each of the {len(TAGS) or ""} tags.</div></div>
+  <div class="step-text">A TF-IDF model and a BERT model score each of the {N_TAGS or ""} tags.</div></div>
   <div class="step"><span class="step-num">03</span><div class="step-title">Get the suggested tags</div>
   <div class="step-text">Ranked by confidence. The mascot grows as new model versions get a better F1 score.</div></div>
 </div>""")

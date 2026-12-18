@@ -145,6 +145,7 @@ def model_info(request: Request):
         "available_models": list(MODELS),
         "default_model": "ensemble",
         "models": tagger.cards,
+        "n_tags": len(tagger.labels),  # number of tags the models can predict
         "tags": tagger.labels,
         "examples": _examples(),
         "limits": {
