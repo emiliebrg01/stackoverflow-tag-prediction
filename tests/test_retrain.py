@@ -107,3 +107,23 @@ def test_tagger_top_k_returns_the_most_likely_tags():
     assert tagger.predict(["t"], "tfidf") == [[("css", 0.9), ("html", 0.6)]]  # above the threshold
     assert tagger.predict(["t"], "tfidf", top_k=3) == [[("css", 0.9), ("html", 0.6), ("java", 0.2)]]
     assert tagger.predict(["t"], "tfidf", top_k=1) == [[("css", 0.9)]]
+
+
+def test_downloaded_version_can_be_changed_once_copied(tmp_path):
+    """Files of the Hugging Face cache are read-only on Linux: the copy must be writable."""
+    import os
+    import stat
+
+    from src.registry import copy_editable
+
+    src = tmp_path / "downloaded"
+    (src / "bert").mkdir(parents=True)
+    for f in (src / "tfidf_model.joblib", src / "bert" / "model.onnx"):
+        f.write_text("old")
+        os.chmod(f, stat.S_IREAD)  # read-only, like the cache
+    copy = copy_editable(src, tmp_path / "bundle")
+    (copy / "tfidf_model.joblib").write_text("new")  # failed on GitHub Actions before
+    (copy / "bert" / "model.onnx").write_text("new")
+    assert (copy / "tfidf_model.joblib").read_text() == "new"
+    for f in (src / "tfidf_model.joblib", src / "bert" / "model.onnx"):
+        os.chmod(f, stat.S_IWRITE | stat.S_IREAD)  # let pytest clean up

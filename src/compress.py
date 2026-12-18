@@ -22,7 +22,7 @@ from pathlib import Path
 from src.ensemble import combine, tune_ensemble
 from src.metrics import best_threshold, evaluate
 from src.preprocessing import prepare_dataset
-from src.registry import HF_REPO, MODELS_DIR, _git_commit, pull, push
+from src.registry import HF_REPO, MODELS_DIR, _git_commit, copy_editable, pull, push
 
 LIGHT_DIR = MODELS_DIR / "bundle_light"
 BERT_INPUTS = ["input_ids", "attention_mask", "token_type_ids"]
@@ -62,17 +62,18 @@ def build_light_bundle(source: str, version: str, out_dir: Path = LIGHT_DIR) -> 
     if out_dir.exists():
         shutil.rmtree(out_dir)
     (out_dir / "bert").mkdir(parents=True)
-    shutil.copy(src / "tfidf_model.joblib", out_dir)
-    shutil.copytree(src / "metrics", out_dir / "metrics")
+    # copyfile / copy_editable: files of the Hugging Face cache are read-only on Linux
+    shutil.copyfile(src / "tfidf_model.joblib", out_dir / "tfidf_model.joblib")
+    copy_editable(src / "metrics", out_dir / "metrics")
     for f in ("tokenizer.json", "tokenizer_config.json"):
-        shutil.copy(src / "bert" / f, out_dir / "bert")
+        shutil.copyfile(src / "bert" / f, out_dir / "bert" / f)
 
     print(f"Exporting BERT of {source} to ONNX int8...")
     labels = export_int8(src / "bert", out_dir / "bert" / "model.onnx")
     bert_cfg = json.loads((src / "bert" / "tagger_config.json").read_text(encoding="utf-8"))
     bert_cfg |= {"labels": labels, "format": "onnx-int8", "source_version": source}
     (out_dir / "bert" / "tagger_config.json").write_text(json.dumps(bert_cfg, indent=2), encoding="utf-8")
-    shutil.copy(src / "ensemble.json", out_dir)
+    shutil.copyfile(src / "ensemble.json", out_dir / "ensemble.json")
     (out_dir / "metadata.json").write_text(json.dumps({"version": version}), encoding="utf-8")
 
     # Scores of the light models on validation (tuning) and test (final evaluation)

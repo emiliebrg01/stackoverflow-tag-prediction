@@ -38,6 +38,14 @@ def _git_commit() -> str:
         return "unknown"
 
 
+def copy_editable(src: Path, dst: Path, ignore=None) -> Path:
+    """Copy a folder, such as a version downloaded from the Hub, so that its files can be changed.
+
+    Files of the Hugging Face cache are read-only on Linux: copy their content only, not their permissions.
+    """
+    return Path(shutil.copytree(src, dst, ignore=ignore, copy_function=shutil.copyfile))
+
+
 def build_bundle(version: str, out_dir: Path = BUNDLE_DIR) -> Path:
     """Gather in one folder everything needed to predict with the ensemble."""
     tfidf_path, bert_dir = MODELS_DIR / "tfidf_model.joblib", MODELS_DIR / "bert"

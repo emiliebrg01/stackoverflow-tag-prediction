@@ -36,7 +36,7 @@ from src.dataset import COLLECTED, ORIGINAL, pull_data, push_data
 from src.ensemble import combine, tune_ensemble
 from src.metrics import evaluate
 from src.preprocessing import load_posts, prepare_dataset, split_train_val_test
-from src.registry import MODELS_DIR, _git_commit, list_versions, pull, push
+from src.registry import MODELS_DIR, _git_commit, copy_editable, list_versions, pull, push
 from src.tagger import CARDS_FILE, Tagger
 from src.tfidf_model import fit_tfidf
 
@@ -159,7 +159,7 @@ def run(max_questions: int = 5000, publish: bool = True, force: bool = False, mo
     bundle = WORK_DIR / "bundle"
     if bundle.exists():
         shutil.rmtree(bundle)
-    shutil.copytree(current_dir, bundle, ignore=shutil.ignore_patterns(".cache", ".gitattributes"))
+    copy_editable(current_dir, bundle, ignore=shutil.ignore_patterns(".cache", ".gitattributes"))
     joblib.dump({"model": tfidf, "mlb": mlb, "threshold": tfidf_threshold}, bundle / "tfidf_model.joblib")
     (bundle / "ensemble.json").write_text(
         json.dumps({"bert_weight": weight, "threshold": ens_threshold}, indent=2), encoding="utf-8"
