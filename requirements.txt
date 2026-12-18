@@ -6,7 +6,7 @@ iterative-stratification
 joblib
 huggingface_hub>=0.23
 onnxruntime          # light BERT (ONNX int8), used by the API
-tokenizers
+tokenizers<1  # 1.0 changed its interface
 fastapi
 uvicorn[standard]
 python-multipart

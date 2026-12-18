@@ -1,13 +1,15 @@
 # The prediction API only (server deployment): no PyTorch, BERT runs with onnxruntime.
 # Needs a light model version (v1.1.0 or later).
-numpy
-pandas
+# Exact versions, tested together: a new release of a library cannot break the server
+# (tokenizers 1.0 changed its interface). Update them on purpose, after testing.
+numpy==2.5.5
+pandas==3.1.2
 scikit-learn==1.6.1  # same version as the one that trained the published model
-joblib
-iterative-stratification  # imported by src.preprocessing, which the TF-IDF model uses to clean titles
-huggingface_hub>=0.23
-onnxruntime
-tokenizers
-fastapi
-uvicorn[standard]
-python-multipart
+joblib==1.6.0
+iterative-stratification==0.1.9  # imported by src.preprocessing, which the TF-IDF model uses to clean titles
+huggingface_hub==2.7.0
+onnxruntime==1.32.0
+tokenizers==0.23.3
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+python-multipart==0.0.34
