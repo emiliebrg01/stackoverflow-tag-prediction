@@ -24,9 +24,9 @@ from src.registry import pull
 
 MODELS = ("ensemble", "tfidf", "bert")
 MODEL_INFO = {  # name shown to users, and what the model does
-    "ensemble": ("Ensemble", "Weighted average of TF-IDF and BERT. Best accuracy."),
-    "tfidf": ("TF-IDF", "Keywords and character chunks + logistic regression. Fastest."),
-    "bert": ("BERT", "Fine-tuned language model that reads the whole sentence."),
+    "ensemble": ("Ensemble", "TF-IDF + BERT, best accuracy"),
+    "tfidf": ("TF-IDF", "Keywords, fastest"),
+    "bert": ("BERT", "Language model"),
 }
 CARDS_FILE = "metrics/models.json"  # test scores and data sizes of each model of a version
 CARD_METRICS = ("f1_micro", "f1_macro", "precision_micro", "recall_micro", "precision_at_1", "threshold")

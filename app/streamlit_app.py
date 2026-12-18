@@ -144,12 +144,9 @@ def single_result(title: str, model: str, top_k: int | None, tags: list[dict]) -
     )
     n = len(tags)
     if top_k is None:
-        rule = (
-            f"Tags below the model's decision threshold ({CARDS[model]['threshold']:.2f}) are hidden; "
-            "at least one tag is always suggested."
-        )
+        rule = f"Tags above the decision threshold ({CARDS[model]['threshold']:.2f})."
     else:
-        rule = f"The {top_k} most likely tag{'s' if top_k > 1 else ''}, whatever their confidence."
+        rule = f"The {top_k} most likely tag{'s' if top_k > 1 else ''}."
     html_block(f"""
 <div class="result">
   <div class="result-head">
@@ -158,7 +155,7 @@ def single_result(title: str, model: str, top_k: int | None, tags: list[dict]) -
     <div class="result-meta">{esc(CARDS[model]["label"])} model</div>
   </div>
   {rows}
-  <div class="note">Confidence = the model's probability that the tag applies to the question. {esc(rule)}</div>
+  <div class="note">{esc(rule)}</div>
 </div>""")
 
 
@@ -288,7 +285,7 @@ with st.sidebar:
             "Number of tags",
             options=[AUTO] + list(range(1, LIMITS["max_top_k"] + 1)),
             key="top_k",
-            help="Auto: every tag the model is confident enough about (above its decision threshold). "
+            help="Auto: the tags above the model's decision threshold. "
             "A number: exactly that many tags, the most likely ones.",
         )
         top_k = None if choice == AUTO else int(choice)
@@ -315,10 +312,8 @@ col_text, col_rex = st.columns([1.15, 1], gap="large", vertical_alignment="cente
 with col_text:
     tags_text = f"<b>{N_TAGS} Stack Overflow tags</b>" if N_TAGS else "Stack Overflow tags"
     html_block(f"""
-<span class="eyebrow">● Stack Overflow tag prediction</span>
 <div class="hero-title">Find the right tags for any <span>programming question.</span></div>
-<p class="lede">Paste the title of a question: Tag-Rex suggests the most relevant tags among
-{tags_text}, each with a confidence score. You can also tag a whole list or a CSV file at once.</p>
+<p class="lede">Paste a question title: Tag-Rex suggests its tags among {tags_text}.</p>
 <div class="facts">
   <div><div class="fact-value">{N_TAGS or "—"}</div><div class="fact-label">tags known</div></div>
   <div><div class="fact-value">{num(CARDS[model]["f1_micro"], ".2f") if model else "—"}</div>
@@ -331,8 +326,6 @@ roar: list[str] | None = None  # tags the T-rex roars once a prediction arrives
 
 html_block(
     '<hr class="hero-rule"><div class="section-title">Try it</div>'
-    '<div class="section-sub">One question at a time, or many at once. '
-    "Model and number of tags are set in the left panel.</div>"
 )
 
 tab_one, tab_many = st.tabs(["One question", "Many questions"])
@@ -411,10 +404,7 @@ with tab_many:
                     roar = top_tags(df)
     else:
         if info:
-            st.caption(
-                f"The file needs a column named **title** (one question per row, up to "
-                f"{LIMITS['max_file_rows']:,} rows). Other columns are kept as they are."
-            )
+            st.caption(f"CSV with a **title** column, up to {LIMITS['max_file_rows']:,} rows.")
         uploaded = st.file_uploader(
             "CSV file", type="csv", label_visibility="collapsed"
         )
@@ -433,7 +423,7 @@ with tab_many:
                 )
         if go and uploaded is not None:
             with st.spinner(
-                "Reading the file… (about a minute for large files with BERT)"
+                "Reading the file…"
             ):
                 r = call_api(
                     "POST",
@@ -466,30 +456,18 @@ if roar:
 if info:
     html_block(
         '<div class="section-label">The models</div>'
-        f'<div class="section-sub">Scores of version {esc(VERSION)} on its test set '
-        "(questions never seen during training). Choose the model in the left panel.</div>"
+        f'<div class="section-sub">Test scores of version {esc(VERSION)}.</div>'
     )
     st.dataframe(comparison_table(), hide_index=True, width="stretch")
     if any(c["train_examples"] is None for c in CARDS.values()):
-        st.caption("—: not recorded for this model version (versions published by the retraining workflow have it).")
+        st.caption("—: not recorded for this version.")
     with st.expander(f"The {N_TAGS} tags the models know", icon=":material/sell:"):
         html_block('<div class="tag-cloud">' + "".join(f'<span class="tag">{esc(t)}</span>' for t in TAGS) + "</div>")
-
-html_block(f"""
-<div class="section-label">How it works</div>
-<div class="steps">
-  <div class="step"><span class="step-num">01</span><div class="step-title">Write a question title</div>
-  <div class="step-text">Type it, or pick one of the examples. A title is enough.</div></div>
-  <div class="step"><span class="step-num">02</span><div class="step-title">The model reads it</div>
-  <div class="step-text">A TF-IDF model and a BERT model score each of the {N_TAGS or ""} tags.</div></div>
-  <div class="step"><span class="step-num">03</span><div class="step-title">Get the suggested tags</div>
-  <div class="step-text">Ranked by confidence. The mascot grows as new model versions get a better F1 score.</div></div>
-</div>""")
 
 link_names = {"model": "Model on Hugging Face", "dataset": "Dataset", "source": "Source code"}
 foot_links = {"API docs": f"{API_URL}/docs"} | {link_names.get(k, k): u for k, u in LINKS.items()}
 html_block(
-    f'<div class="foot"><span>Tag-Rex · EPF “From PoC to Prod” project'
+    f'<div class="foot"><span>Tag-Rex'
     f"{' · model published ' + esc(str(info.get('created_at') or '')[:10]) if info else ''}</span><span>"
     + "".join(f'<a href="{esc(u)}" target="_blank">{esc(k)} ↗</a>' for k, u in foot_links.items())
     + "</span></div>"
