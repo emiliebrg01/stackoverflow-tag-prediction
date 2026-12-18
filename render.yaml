@@ -16,8 +16,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
-      - key: MODEL_VERSION # light version: fits in 512 MB without PyTorch
-        value: v1.1.0
+      - key: MODEL_VERSION # latest published version (light: fits in 512 MB without PyTorch);
+        value: main          # the retraining workflow redeploys after publishing a new one
       - key: HF_HOME # model cache inside the project folder, kept from build to run
         value: /opt/render/project/src/.hf_cache
       - key: BERT_THREADS # the free plan has 0.1 CPU

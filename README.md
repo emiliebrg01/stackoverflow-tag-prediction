@@ -170,7 +170,7 @@ The API and the interface run as two free web services on [Render](https://rende
 
 | Service | Installs | Starts | Settings |
 |---|---|---|---|
-| `tag-rex-api` | `requirements-api.txt`, then downloads the model | `uvicorn api.main:app` | `MODEL_VERSION=v1.1.0`, `BERT_THREADS=1`, `MAX_TITLES=200`, `MAX_FILE_ROWS=500` |
+| `tag-rex-api` | `requirements-api.txt`, then downloads the model | `uvicorn api.main:app` | `MODEL_VERSION=main` (latest version), `BERT_THREADS=1`, `MAX_TITLES=200`, `MAX_FILE_ROWS=500` |
 | `tag-rex` | `requirements-app.txt` | `streamlit run app/streamlit_app.py` | `API_URL` = public address of the API |
 
 To deploy: Render dashboard → *New* → *Blueprint* → pick this GitHub repository. Every `git push` on `main` deploys again.
@@ -181,10 +181,51 @@ Free plan limits, and how the project copes with them:
 - **0.1 CPU**: BERT is slow, so batches are limited to 200 titles (JSON) and 500 rows (CSV).
 - **Sleep after 15 minutes without traffic**: the first visit then takes about a minute. The interface waits for the API to wake up instead of reporting it offline.
 
+## Retraining workflow (GitHub Actions)
+
+New questions are asked on Stack Overflow every day. The workflow `.github/workflows/retrain.yml` uses them to keep the model up to date.
+Start it by hand: **Actions** tab → *Collect data and retrain TF-IDF* → **Run workflow**. It takes about 3 minutes.
+
+1. **Collect**: questions asked since the last run, from the [Stack Exchange API](https://api.stackexchange.com) (`src/collect.py`).
+   - Only questions at least 7 days old are taken, so their tags have been checked by the community.
+   - Downvoted questions are skipped.
+   - The first run collects the last 90 days.
+2. **Republish the data**: new version of the dataset [emiliebrg01/stackoverflow-questions](https://huggingface.co/datasets/emiliebrg01/stackoverflow-questions), tagged with its date (`src/dataset.py`).
+3. **Retrain TF-IDF** on all the data, and tune the ensemble weight again (`src/retrain.py`).
+   - The model keeps the same 86 tags, because BERT is not retrained (it needs a GPU).
+   - The original questions keep their train / validation / test split, and the new ones get their own. So BERT is never evaluated on questions it was trained on.
+4. **Compare** the retrained model with the one in production, on the same test set (original + new questions).
+5. **Publish** a new model version (`v1.2.0`, `v1.3.0`…) only if the ensemble is not worse. Then **redeploy** the API on Render.
+
+The report (questions collected, scores, decision) is shown on the run page.
+Options of the *Run workflow* button:
+
+- untick *publish* for a dry run;
+- tick *force* to publish the model even if it is worse.
+
+Local equivalent:
+
+```bash
+python -m src.retrain --no-publish    # dry run: collect, train, compare; publish nothing
+```
+
+Repository secrets (*Settings* → *Secrets and variables* → *Actions*):
+
+| Secret | |
+|---|---|
+| `HF_TOKEN` | Hugging Face token with write access (required) |
+| `RENDER_DEPLOY_HOOK` | deploy hook of the `tag-rex-api` service (optional: without it, the API loads the new version at its next start) |
+| `STACKEXCHANGE_KEY` | [stackapps.com](https://stackapps.com/apps/oauth/register) key (optional: raises the API quota from 300 to 10,000 calls a day) |
+
+Example of a first run: 1,665 questions collected (1,083 with at least one of the 86 tags).
+On the 781 test questions, the ensemble goes from 0.564 to 0.582 micro F1.
+
 ## Project structure
 
 ```
 ├── .streamlit/config.toml # interface theme (colors)
+├── .github/workflows/
+│   └── retrain.yml        # collect data, republish it, retrain TF-IDF (GitHub Actions)
 ├── api/main.py            # REST API (FastAPI)
 ├── app/
 │   ├── streamlit_app.py   # web interface (Streamlit), calls the API
@@ -203,11 +244,14 @@ Free plan limits, and how the project copes with them:
 │   ├── tfidf_model.py     # TF-IDF model training
 │   ├── bert_model.py      # BERT training and prediction
 │   ├── ensemble.py        # weighted average of both models (weight tuned on validation)
+│   ├── collect.py         # new questions from the Stack Exchange API
+│   ├── dataset.py         # versioned dataset on the Hugging Face Hub
+│   ├── retrain.py         # retraining workflow: data -> TF-IDF -> comparison -> new version
 │   ├── registry.py        # versioned model releases on the Hugging Face Hub
 │   ├── compress.py        # light version: BERT to ONNX int8, thresholds tuned again
 │   ├── tagger.py          # loads a published version and predicts (TF-IDF, BERT or ensemble)
 │   └── predict.py         # command-line prediction (TF-IDF)
-├── tests/                 # automated tests (pytest): pipeline, API, mascot growth
+├── tests/                 # automated tests (pytest): pipeline, API, mascot growth, retraining
 ├── results/               # JSON / CSV metrics, comparison chart
 ├── render.yaml            # deployment on Render (API + interface)
 ├── requirements.txt       # everything (training, notebooks, API, interface, tests)

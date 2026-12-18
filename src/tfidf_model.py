@@ -39,11 +39,9 @@ def build_pipeline(C: float = 10.0) -> Pipeline:
     return Pipeline([("tfidf", features), ("clf", clf)])
 
 
-def train(verbose: bool = True) -> dict:
-    train_df, val_df, test_df, mlb = prepare_dataset()
-    y_train, y_val, y_test = (mlb.transform(d["tags"]) for d in (train_df, val_df, test_df))
-
-    # 1) Find the best C (regularization strength) on the validation set
+def fit_tfidf(train_df, val_df, mlb, verbose: bool = True) -> tuple[Pipeline, float, float]:
+    """Train one model per C of C_GRID; return the best on validation: (model, C, threshold)."""
+    y_train, y_val = mlb.transform(train_df["tags"]), mlb.transform(val_df["tags"])
     best = None
     for C in C_GRID:
         model = build_pipeline(C).fit(train_df["title"], y_train)
@@ -54,7 +52,16 @@ def train(verbose: bool = True) -> dict:
             print(f"C={C:>5}  threshold={t:.2f}  F1 micro (val)={f1:.4f}")
         if best is None or f1 > best[0]:
             best = (f1, C, t, model)
-    _, C, threshold, _ = best
+    _, C, threshold, model = best
+    return model, C, threshold
+
+
+def train(verbose: bool = True) -> dict:
+    train_df, val_df, test_df, mlb = prepare_dataset()
+    y_train, y_test = mlb.transform(train_df["tags"]), mlb.transform(test_df["tags"])
+
+    # 1) Find the best C (regularization strength) on the validation set
+    _, C, threshold = fit_tfidf(train_df, val_df, mlb, verbose)
 
     # 2) Final model, trained on train and timed
     start = time.perf_counter()
