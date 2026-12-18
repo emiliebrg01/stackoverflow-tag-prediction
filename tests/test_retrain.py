@@ -93,3 +93,17 @@ def test_build_splits_ignores_too_few_new_questions(tmp_path):
     train, val, test, _, usable = build_splits(DATA_PATH, collected, list(mlb.classes_))
     assert usable == 1
     assert 10**8 not in set(pd.concat([train, val, test])["post_id"])
+
+
+def test_tagger_top_k_returns_the_most_likely_tags():
+    import numpy as np
+
+    from src.tagger import Tagger
+
+    tagger = Tagger.__new__(Tagger)  # no model files: scores are given below
+    tagger.labels = ["css", "html", "java", "python"]
+    tagger.thresholds = {"tfidf": 0.5}
+    tagger.scores = lambda titles, model: np.array([[0.9, 0.6, 0.2, 0.1]])
+    assert tagger.predict(["t"], "tfidf") == [[("css", 0.9), ("html", 0.6)]]  # above the threshold
+    assert tagger.predict(["t"], "tfidf", top_k=3) == [[("css", 0.9), ("html", 0.6), ("java", 0.2)]]
+    assert tagger.predict(["t"], "tfidf", top_k=1) == [[("css", 0.9)]]

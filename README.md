@@ -126,12 +126,18 @@ On a server with a fraction of a CPU, set `BERT_THREADS=1`.
 | Method | Endpoint | Input | Output |
 |---|---|---|---|
 | GET | `/health` | | `{"status": "ok"}` |
-| GET | `/model` | | loaded version and its test scores |
-| POST | `/predict` | `{"title": "...", "model": "ensemble"}` | tags of one question |
-| POST | `/predict/batch/json` | `{"titles": [...], "model": "ensemble"}` | batch in JSON: tags of up to 1,000 questions |
-| POST | `/predict/batch/csv` | CSV file with a `title` column | batch in CSV: same CSV + `predicted_tags`, `predicted_scores` |
+| GET | `/model` | | loaded version: each model with its test scores and data sizes, known tags, examples, limits, links |
+| POST | `/predict` | `{"title": "...", "model": "ensemble", "top_k": 3}` | tags of one question |
+| POST | `/predict/batch/json` | `{"titles": [...], "model": "ensemble", "top_k": 3}` | batch in JSON: tags of up to 1,000 questions |
+| POST | `/predict/batch/csv?model=ensemble&top_k=3` | CSV file with a `title` column | batch in CSV: same CSV + `predicted_tags`, `predicted_scores` |
 
-`model` is `ensemble` (default), `tfidf` or `bert`.
+- `model` is `ensemble` (default), `tfidf` or `bert`.
+- `top_k` (1 to 10) is the number of tags to return: the most likely ones. Leave it out for the automatic mode: every tag above the model's decision threshold (at least one).
+
+For each model, `/model` gives:
+- test scores: micro and macro F1, precision, recall, top-1 precision, decision threshold;
+- numbers of training, validation and test questions, and the dataset version (from versions published by the retraining workflow);
+- size.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
@@ -151,8 +157,11 @@ streamlit run app/streamlit_app.py    # terminal 2: the interface, http://localh
 
 - **One question**: type a title, or click one of the examples, and get the suggested tags ranked by confidence.
 - **Many questions**: paste several titles (one per line) or upload a CSV file with a `title` column (a template can be downloaded). Results come as summary figures, a table, and a CSV to download.
-- **Model used**: ensemble (default, best accuracy), TF-IDF (fastest) or BERT, chosen under the tool.
+- **Left panel**: choice of the model (ensemble, TF-IDF or BERT) and of the number of tags (*Auto* or 1 to 10).
+  It also shows the card of the chosen model: test scores and numbers of training / validation / test questions.
+- **The models**: the three models of the version side by side, and the list of the tags they know.
 - The header shows whether the prediction service is online and which model version it serves.
+- **Everything shown comes from the API** (`GET /model`): models, scores, tags, examples, limits and links. Nothing about the model is written in the interface.
 
 **The mascot grows with the model.** Its growth stage depends on the test micro F1 of the published version, so a better release makes it evolve:
 

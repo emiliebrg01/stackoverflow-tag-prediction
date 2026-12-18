@@ -18,8 +18,8 @@ from huggingface_hub.utils import RepositoryNotFoundError
 
 from src.collect import COLUMNS
 from src.preprocessing import DATA_PATH
+from src.registry import DATA_REPO
 
-DATA_REPO = "emiliebrg01/stackoverflow-questions"
 ORIGINAL = "stackoverflow_posts.csv"
 COLLECTED = "collected_posts.csv"
 

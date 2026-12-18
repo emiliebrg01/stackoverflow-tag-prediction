@@ -25,6 +25,8 @@ MODELS_DIR = ROOT / "models"
 RESULTS_DIR = ROOT / "results"
 BUNDLE_DIR = MODELS_DIR / "bundle"
 HF_REPO = "emiliebrg01/stackoverflow-tagger"
+DATA_REPO = "emiliebrg01/stackoverflow-questions"  # dataset, see src/dataset.py
+SOURCE_URL = "https://github.com/emiliebrg01/stackoverflow-tag-prediction"
 
 
 def _git_commit() -> str:

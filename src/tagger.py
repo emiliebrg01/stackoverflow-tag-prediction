@@ -23,6 +23,24 @@ from src.metrics import scores_to_labels
 from src.registry import pull
 
 MODELS = ("ensemble", "tfidf", "bert")
+MODEL_INFO = {  # name shown to users, and what the model does
+    "ensemble": ("Ensemble", "Weighted average of TF-IDF and BERT. Best accuracy."),
+    "tfidf": ("TF-IDF", "Keywords and character chunks + logistic regression. Fastest."),
+    "bert": ("BERT", "Fine-tuned language model that reads the whole sentence."),
+}
+CARDS_FILE = "metrics/models.json"  # test scores and data sizes of each model of a version
+CARD_METRICS = ("f1_micro", "f1_macro", "precision_micro", "recall_micro", "precision_at_1", "threshold")
+
+
+def _legacy_cards(bundle_dir: Path) -> dict:
+    """Cards of versions published before models.json (v1.0.0, v1.1.0): scores only."""
+    metrics = bundle_dir / "metrics"
+    read = lambda name: json.loads((metrics / name).read_text(encoding="utf-8")) if (metrics / name).exists() else {}
+    cards = {m: read(f"{m}_metrics.json") for m in MODELS}
+    light = read("light_metrics.json")  # light version: its BERT was evaluated again in int8
+    cards["bert"] = light.get("bert_int8", cards["bert"])
+    cards["ensemble"] = light.get("ensemble_int8", cards["ensemble"])
+    return cards
 
 
 def _sigmoid(x: np.ndarray) -> np.ndarray:
@@ -130,6 +148,33 @@ class Tagger:
             raise ValueError(
                 "TF-IDF and BERT do not use the same tags in the same order."
             )
+        self.cards = self._load_cards(bundle_dir)
+
+    def _load_cards(self, bundle_dir: Path) -> dict:
+        """For each model: name, description, test scores, numbers of examples, size."""
+        path = bundle_dir / CARDS_FILE
+        raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else _legacy_cards(bundle_dir)
+        bert_dir = bundle_dir / "bert"
+        size_mb = {
+            "tfidf": (bundle_dir / "tfidf_model.joblib").stat().st_size / 1e6,
+            "bert": sum(f.stat().st_size for f in bert_dir.iterdir() if f.is_file()) / 1e6,
+        }
+        size_mb["ensemble"] = size_mb["tfidf"] + size_mb["bert"]
+        cards = {}
+        for m in MODELS:
+            card = raw.get(m, {})
+            cards[m] = {
+                "label": MODEL_INFO[m][0],
+                "description": MODEL_INFO[m][1],
+                **{k: card.get(k) for k in CARD_METRICS},
+                "threshold": self.thresholds[m],  # the one actually used
+                "train_examples": card.get("train_examples"),
+                "val_examples": card.get("val_examples"),
+                "test_examples": card.get("test_examples"),
+                "data_version": card.get("data_version"),
+                "size_mb": round(size_mb[m], 1),
+            }
+        return cards
 
     @classmethod
     def from_hub(cls, version: str = "main") -> "Tagger":
@@ -151,19 +196,23 @@ class Tagger:
         raise ValueError(f"Unknown model '{model}': choose among {MODELS}.")
 
     def predict(
-        self, titles: list[str], model: str = "ensemble"
+        self, titles: list[str], model: str = "ensemble", top_k: int | None = None
     ) -> list[list[tuple[str, float]]]:
-        """Predicted (tag, score) pairs for each title, most confident first (at least one tag)."""
+        """Predicted (tag, score) pairs for each title, most confident first.
+
+        top_k=None: every tag above the model's decision threshold (at least one).
+        top_k=N: the N most likely tags, whatever their score.
+        """
         titles = list(titles)
         if not titles:
             return []
         scores = self.scores(titles, model)
-        preds = scores_to_labels(scores, self.thresholds[model])
+        if top_k is None:
+            picked = [np.flatnonzero(row) for row in scores_to_labels(scores, self.thresholds[model])]
+        else:
+            picked = np.argsort(-scores, axis=1)[:, :top_k]
         results = []
-        for row_scores, row_preds in zip(scores, preds):
-            tags = [
-                (self.labels[j], round(float(row_scores[j]), 3))
-                for j in np.flatnonzero(row_preds)
-            ]
+        for row_scores, idx in zip(scores, picked):
+            tags = [(self.labels[j], round(float(row_scores[j]), 3)) for j in idx]
             results.append(sorted(tags, key=lambda x: -x[1]))
         return results

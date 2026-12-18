@@ -56,7 +56,7 @@ def export_int8(bert_dir: Path, out_path: Path) -> list[str]:
 
 def build_light_bundle(source: str, version: str, out_dir: Path = LIGHT_DIR) -> dict:
     """Light copy of the published `source` version in `out_dir`, tuned and evaluated. Returns test scores."""
-    from src.tagger import Tagger  # needs onnxruntime
+    from src.tagger import CARDS_FILE, Tagger  # needs onnxruntime
 
     src = pull(source)
     if out_dir.exists():
@@ -77,7 +77,7 @@ def build_light_bundle(source: str, version: str, out_dir: Path = LIGHT_DIR) -> 
 
     # Scores of the light models on validation (tuning) and test (final evaluation)
     tagger = Tagger(out_dir)
-    _, val, test, mlb = prepare_dataset()
+    train, val, test, mlb = prepare_dataset()
     y_val, y_test = mlb.transform(val["tags"]), mlb.transform(test["tags"])
     print("Tuning thresholds on validation...")
     bert_val, tfidf_val = tagger.bert.scores(val["title"].tolist()), tagger.tfidf.predict_proba(val["title"])
@@ -96,6 +96,15 @@ def build_light_bundle(source: str, version: str, out_dir: Path = LIGHT_DIR) -> 
     (out_dir / "ensemble.json").write_text(
         json.dumps({"bert_weight": weight, "threshold": ens_threshold}, indent=2), encoding="utf-8")
     (out_dir / "metrics" / "light_metrics.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    # Card of each model, shown by the API: test scores and data sizes
+    sizes = {"train_examples": len(train), "val_examples": len(val), "test_examples": len(test),
+             "data_version": "original"}
+    cards = {
+        "tfidf": evaluate(y_test, tfidf_test, tagger.thresholds["tfidf"]) | sizes,
+        "bert": results["bert_int8"] | sizes,
+        "ensemble": results["ensemble_int8"] | sizes,
+    }
+    (out_dir / CARDS_FILE).write_text(json.dumps(cards, indent=2), encoding="utf-8")
     ens = results["ensemble_int8"]
     meta = {
         "version": version,

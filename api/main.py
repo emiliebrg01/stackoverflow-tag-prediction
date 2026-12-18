@@ -8,6 +8,9 @@ Environment variables:
     MAX_TITLES      max titles per /predict/batch/json request (default 1000)
     MAX_FILE_ROWS   max rows per /predict/batch/csv request (default 5000)
 Lower the two limits on a small server, where BERT is slow.
+
+Everything the web interface shows (models and their scores, tags, examples, limits)
+comes from GET /model.
 """
 
 from __future__ import annotations
@@ -23,14 +26,26 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
+from src.registry import DATA_REPO, HF_REPO, ROOT, SOURCE_URL
 from src.tagger import MODELS, Tagger
 
 MODEL_VERSION = os.getenv("MODEL_VERSION", "main")
+MAX_TOP_K = 10  # largest number of tags a client can ask for
+EXAMPLES_PATH = ROOT / "data" / "sample_questions.csv"  # example titles offered by the interface
 MAX_TITLES = int(os.getenv("MAX_TITLES", "1000"))  # per /predict/batch/json request
 MAX_FILE_ROWS = int(os.getenv("MAX_FILE_ROWS", "5000"))  # per /predict/batch/csv request
 MAX_FILE_MB = 5
 
 ModelName = Literal["ensemble", "tfidf", "bert"]
+TopK = Annotated[
+    int | None,
+    Field(
+        ge=1,
+        le=MAX_TOP_K,
+        description="Number of tags to return (the most likely ones). "
+        "Empty: every tag above the model's decision threshold.",
+    ),
+]
 Title = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
 ]
@@ -64,6 +79,7 @@ class Tag(BaseModel):
 class PredictRequest(BaseModel):
     title: Title = Field(examples=["How to center a div with CSS?"])
     model: ModelName = "ensemble"
+    top_k: TopK = None
 
 
 class PredictResponse(BaseModel):
@@ -80,6 +96,7 @@ class BatchRequest(BaseModel):
         examples=[["How to center a div with CSS?", "Python list comprehension"]],
     )
     model: ModelName = "ensemble"
+    top_k: TopK = None
 
 
 class Prediction(BaseModel):
@@ -111,16 +128,36 @@ def health():
     return {"status": "ok"}
 
 
+def _examples() -> list[str]:
+    if not EXAMPLES_PATH.exists():
+        return []
+    return pd.read_csv(EXAMPLES_PATH)["title"].dropna().astype(str).tolist()
+
+
 @app.get("/model")
 def model_info(request: Request):
-    """Loaded model version, its test scores, the available models and the batch limits."""
+    """Everything about the loaded version: each model with its test scores and data sizes,
+    the tags it knows, example questions, request limits and links."""
     tagger = request.app.state.tagger
     return {
         "version": tagger.version,
+        "created_at": tagger.metadata.get("created_at"),
         "available_models": list(MODELS),
         "default_model": "ensemble",
+        "models": tagger.cards,
+        "tags": tagger.labels,
+        "examples": _examples(),
+        "limits": {
+            "max_titles": MAX_TITLES,
+            "max_file_rows": MAX_FILE_ROWS,
+            "max_top_k": MAX_TOP_K,
+        },
+        "links": {
+            "model": f"https://huggingface.co/{HF_REPO}",
+            "dataset": f"https://huggingface.co/datasets/{DATA_REPO}",
+            "source": SOURCE_URL,
+        },
         "metadata": tagger.metadata,
-        "limits": {"max_titles": MAX_TITLES, "max_file_rows": MAX_FILE_ROWS},
     }
 
 
@@ -128,7 +165,7 @@ def model_info(request: Request):
 def predict(body: PredictRequest, request: Request):
     """Tags of one question."""
     tagger = request.app.state.tagger
-    tags = tagger.predict([body.title], body.model)[0]
+    tags = tagger.predict([body.title], body.model, body.top_k)[0]
     return PredictResponse(
         model=body.model, version=tagger.version, title=body.title, tags=_to_tags(tags)
     )
@@ -138,7 +175,7 @@ def predict(body: PredictRequest, request: Request):
 def predict_batch_json(body: BatchRequest, request: Request):
     """Batch prediction, JSON in / JSON out: tags of a list of questions (up to MAX_TITLES, 1,000 by default)."""
     tagger = request.app.state.tagger
-    results = tagger.predict(body.titles, body.model)
+    results = tagger.predict(body.titles, body.model, body.top_k)
     return BatchResponse(
         model=body.model,
         version=tagger.version,
@@ -177,6 +214,10 @@ def predict_batch_csv(
     request: Request,
     file: UploadFile = File(description="CSV file with a 'title' column"),
     model: ModelName = Query("ensemble"),
+    top_k: Annotated[
+        int | None,
+        Query(ge=1, le=MAX_TOP_K, description="Number of tags per question (empty: automatic)"),
+    ] = None,
 ):
     """Batch prediction, CSV in / CSV out: tags of every question of a CSV file (column `title`, up to MAX_FILE_ROWS rows, 5,000 by default).
 
@@ -197,7 +238,7 @@ def predict_batch_csv(
 
     titles = df[title_col].fillna("").astype(str).str.strip()
     filled = titles != ""
-    results = iter(request.app.state.tagger.predict(titles[filled].tolist(), model))
+    results = iter(request.app.state.tagger.predict(titles[filled].tolist(), model, top_k))
     preds = [
         next(results) if keep else [] for keep in filled
     ]  # empty titles get no tag

@@ -37,7 +37,7 @@ from src.ensemble import combine, tune_ensemble
 from src.metrics import evaluate
 from src.preprocessing import load_posts, prepare_dataset, split_train_val_test
 from src.registry import MODELS_DIR, _git_commit, list_versions, pull, push
-from src.tagger import Tagger
+from src.tagger import CARDS_FILE, Tagger
 from src.tfidf_model import fit_tfidf
 
 WORK_DIR = MODELS_DIR / "retrain"
@@ -173,6 +173,20 @@ def run(max_questions: int = 5000, publish: bool = True, force: bool = False, mo
         "previous_on_same_test": {"tfidf": cur_tfidf, "ensemble": cur_ens},
     }
     (bundle / "metrics" / "retrain_metrics.json").write_text(json.dumps(retrain_metrics, indent=2), encoding="utf-8")
+    # Card of each model, shown by the API: scores on the same test set and data sizes.
+    # BERT is not retrained: it keeps the original train / validation questions.
+    original_ids = set(pd.read_csv(data_dir / ORIGINAL)["post_id"])
+    sizes = {"val_examples": len(val), "test_examples": len(test), "data_version": report["data_version"]}
+    cards = {
+        "tfidf": new_tfidf | sizes | {"train_examples": len(train)},
+        "ensemble": new_ens | sizes | {"train_examples": len(train)},
+        "bert": evaluate(y_test, bert_test, current.thresholds["bert"]) | sizes | {
+            "train_examples": int(train["post_id"].isin(original_ids).sum()),
+            "val_examples": int(val["post_id"].isin(original_ids).sum()),
+            "data_version": current.cards["bert"]["data_version"] or "original",
+        },
+    }
+    (bundle / CARDS_FILE).write_text(json.dumps(cards, indent=2), encoding="utf-8")
     meta = json.loads((bundle / "metadata.json").read_text(encoding="utf-8"))
     meta |= {
         "version": version,
